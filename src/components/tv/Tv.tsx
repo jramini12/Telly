@@ -15,6 +15,7 @@ import { site } from "@/lib/site";
 import { useSocket } from "@/lib/useSocket";
 import { playerOf, spring, type GameProps, type Player } from "./bits";
 import { FloorScene, KnockoffScene, PotatoRail, PotatoScene, RedLightScene, RoundRail, TrailsScene, TugScene } from "./games/Action";
+import { BattleRail, BattleScene } from "./games/Battle";
 import { HokmRail, HokmScene } from "./games/Hokm";
 import { KartRail, KartScene } from "./games/Kart";
 import { LudoRail, LudoScene } from "./games/Ludo";
@@ -29,7 +30,7 @@ const BOARDS: Record<string, { Scene: (p: GameProps) => ReactNode; Rail: (p: Gam
   kart: { Scene: KartScene, Rail: KartRail }, trails: { Scene: TrailsScene, Rail: RoundRail },
   knockoff: { Scene: KnockoffScene, Rail: RoundRail }, floor: { Scene: FloorScene, Rail: RoundRail },
   redlight: { Scene: RedLightScene, Rail: RoundRail }, tug: { Scene: TugScene, Rail: RoundRail },
-  potato: { Scene: PotatoScene, Rail: PotatoRail },
+  potato: { Scene: PotatoScene, Rail: PotatoRail }, battle: { Scene: BattleScene, Rail: BattleRail },
 };
 type Ready = Extract<ServerMessage, { t: "tv-ready" }>;
 const SAVED = "telly-tv";

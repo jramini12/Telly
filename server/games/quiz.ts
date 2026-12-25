@@ -4,26 +4,31 @@ import { LOGOS } from "../data/logos.ts";
 import { CHRISTMAS, EMOJI, FLAGS, FOOD, IRAN, SCREEN, TRUE_FALSE } from "../data/quizzes.ts";
 import { QUESTIONS } from "../data/trivia.ts";
 import { SONGS } from "../data/songs.ts";
-import { THEMES } from "../data/themes.ts";
+import { SCENES } from "../data/clips.ts";
 import { award, fresh, noPoints, rankPoints, shuffle, without, type Points } from "./party.ts";
 
 /** A logo is an address on our own server that doesn't say whose it is. Flags and emoji are text. */
 export type Art = { kind: "logo" | "flag" | "emoji"; value: string };
-type Question = { q: string; options: string[]; right: number; clip?: string; art?: Art; fact?: string };
+/** A YouTube video and the second it starts at. */
+type Video = { id: string; start: number };
+type Question = { q: string; options: string[]; right: number; clip?: string; video?: Video; art?: Art; fact?: string };
 type State = Points & {
   seats: number[];
   questions: Question[];
   i: number;
-  step: "ask" | "reveal";
+  /** Scenes get a moment on the TV before anyone can answer. */
+  step: "watch" | "ask" | "reveal";
   /** Answers in the order they came in. */
   picks: { seat: number; option: number }[];
   over: boolean;
 };
 export type QuizTv = Points & {
-  i: number; total: number; step: "ask" | "reveal"; q: string; options: string[]; answered: number[];
+  i: number; total: number; step: State["step"]; q: string; options: string[]; answered: number[];
   right: number | null; picks: { seat: number; option: number }[];
   /** A short piece of music to play. */
   clip: string | null;
+  /** A scene to watch. */
+  video: Video | null;
   art: Art | null;
   /** Something extra to know, once the answer is out. */
   fact: string | null;
@@ -37,6 +42,9 @@ function reveal(s: State): State {
   return { ...s, ...award(s, gain), step: "reveal" };
 }
 const waiting = (s: State) => (s.step === "ask" && !s.over ? s.seats.filter((x) => !s.picks.some((p) => p.seat === x)) : []);
+/** Long enough for the video to load and its title to go. */
+const WATCH_MS = 7500;
+const opening = (q: Question | undefined) => (q?.video ? "watch" : "ask");
 const check = (s: State) => (s.step === "ask" && !s.over && !waiting(s).length ? reveal(s) : s);
 
 function quiz(about: Pick<Game<State>, "id" | "name" | "group" | "blurb" | "how" | "modes">, askMs: number, pick: (setup: Setup) => Question[]): Game<State> {
@@ -44,7 +52,10 @@ function quiz(about: Pick<Game<State>, "id" | "name" | "group" | "blurb" | "how"
     ...about,
     min: 2,
     max: 10,
-    create: (seats, setup) => ({ ...noPoints(seats), seats, i: 0, step: "ask", picks: [], over: false, questions: pick(setup) }),
+    create(seats, setup) {
+      const questions = pick(setup);
+      return { ...noPoints(seats), seats, i: 0, step: opening(questions[0]), picks: [], over: false, questions };
+    },
     has: (s, seat) => s.seats.includes(seat),
     turn: waiting,
     done: (s) => s.over,
@@ -54,11 +65,12 @@ function quiz(about: Pick<Game<State>, "id" | "name" | "group" | "blurb" | "how"
       if (!(option < s.questions[s.i]!.options.length) || !waiting(s).includes(seat)) return null;
       return check({ ...s, picks: [...s.picks, { seat, option }] });
     },
-    clock: (s) => ({ id: `${s.i}${s.step}`, ms: s.step === "ask" ? askMs : 7000 }),
+    clock: (s) => ({ id: `${s.i}${s.step}`, ms: s.step === "watch" ? WATCH_MS : s.step === "ask" ? askMs : 7000 }),
     expire(s) {
+      if (s.step === "watch") return { ...s, step: "ask" };
       if (s.step === "ask") return reveal(s);
       if (s.i + 1 >= s.questions.length) return { ...s, over: true };
-      return { ...s, i: s.i + 1, step: "ask", picks: [], gain: {} };
+      return { ...s, i: s.i + 1, step: opening(s.questions[s.i + 1]), picks: [], gain: {} };
     },
     remove(s, seat) {
       const seats = s.seats.filter((x) => x !== seat);
@@ -66,23 +78,24 @@ function quiz(about: Pick<Game<State>, "id" | "name" | "group" | "blurb" | "how"
     },
     anim: () => ({ n: 0, ms: 0 }),
     tv(s): QuizTv {
-      const { q, options, right, clip, art, fact } = s.questions[s.i]!;
+      const { q, options, right, clip, video, art, fact } = s.questions[s.i]!;
       const shown = s.step === "reveal";
       return {
-        score: s.score, gain: s.gain, i: s.i, total: s.questions.length, step: s.step, q, options, clip: clip ?? null, art: art ?? null, fact: shown ? (fact ?? null) : null,
+        score: s.score, gain: s.gain, i: s.i, total: s.questions.length, step: s.step, q, options, clip: clip ?? null, video: video ?? null, art: art ?? null, fact: shown ? (fact ?? null) : null,
         answered: s.picks.map((p) => p.seat), right: shown ? right : null, picks: shown ? s.picks : [],
       };
     },
     view(s, seat) {
-      const { q, options, right, clip } = s.questions[s.i]!;
+      const { q, options, right, clip, video } = s.questions[s.i]!;
       const mine = s.picks.find((p) => p.seat === seat);
       if (s.step === "reveal") {
         if (mine?.option === right) return { ...waitView("Correct!", `${s.gain[seat]} points`), tone: "win" };
         return waitView(mine ? "Not this time" : "Too slow", `It was ${options[right]}`);
       }
+      if (s.step === "watch") return waitView("Watch the TV", "The answers open in a moment");
       if (mine) return waitView("Answer in", options[mine.option]);
       return {
-        headline: clip ? q : "Pick an answer", detail: "", tone: "you",
+        headline: clip || video ? q : "Pick an answer", detail: "", tone: "you",
         buttons: options.map((label, i) => ({ id: `a${i}`, label, kind: "choice", enabled: true })),
       };
     },
@@ -168,19 +181,19 @@ export const songs = quiz(
   },
 );
 
-/** Music from films and shows. "Both" plays the Iranian ones first. */
+/** Scenes from films and shows. "Both" plays the Iranian ones first. */
 export const themes = quiz(
   {
-    id: "themes", name: "Guess the Show", group: "quiz", blurb: "Hear the music, name the film or TV show",
-    how: ["A theme tune plays on the TV", "Tap where it's from on your phone", "Quicker right answers score more"],
+    id: "themes", name: "Guess the Show", group: "quiz", blurb: "Watch a clip, name the film or TV show",
+    how: ["A scene plays on the TV", "Tap where it's from on your phone", "Quicker right answers score more"],
     modes: [{ id: "iranian", label: "Iranian" }, { id: "english", label: "English" }, { id: "both", label: "Both" }],
   },
-  28_000,
+  17_000,
   (setup) => {
     const some = (set: string, count: number) => {
-      const list = THEMES.filter((t) => t.set === set);
-      return fresh(list, count, (t) => t.url, setup.seen, setup.rng).map((t) =>
-        build("What's this from?", t.title, others(list, (x) => x.title, t.title, setup), setup, { clip: t.url, fact: t.note }));
+      const list = SCENES.filter((t) => t.set === set);
+      return fresh(list, count, (t) => t.video, setup.seen, setup.rng).map((t) =>
+        build("What's this from?", t.title, others(list, (x) => x.title, t.title, setup), setup, { video: { id: t.video, start: t.start }, ...(t.note ? { fact: t.note } : {}) }));
     };
     return setup.mode === "both" ? [...some("iranian", 5), ...some("english", 5)] : some(setup.mode ?? "iranian", COUNT);
   },

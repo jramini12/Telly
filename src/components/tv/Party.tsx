@@ -24,6 +24,7 @@ import { Guard } from "@/components/three/Guard";
 import { paint } from "@/lib/ink";
 import { Countdown, playerOf, spring, type GameProps, type Player } from "./bits";
 import { colWidth, PartyScene } from "./PartyScene";
+import { Film } from "./Film";
 import { say } from "./sound";
 
 type Props = GameProps & { lines: RefObject<Line[]>; inkN: number };
@@ -56,6 +57,24 @@ function Clip({ url, play }: { url: string; play: boolean }) {
 function Quiz({ view, sound }: Props) {
   const g = view.game as QuizTv;
   const shown = g.right !== null;
+  if (g.video) return (
+    <div className="flex items-center justify-center gap-[3.4vmin] portrait:flex-col">
+      <Film key={g.i} {...g.video} play={sound} />
+      <div className="flex min-w-0 max-w-[80vmin] flex-1 flex-col gap-[1.3vmin]">
+        <h1 className="display text-center text-[4.8vmin] !leading-[1.08]">Clip {g.i + 1}. {g.q}</h1>
+        <ul className="mt-[0.6vmin] flex flex-col gap-[1.5vmin]">
+          {g.options.map((o, i) => (
+            <motion.li
+              key={o} animate={{ opacity: shown && i !== g.right ? 0.72 : 1, scale: shown && i === g.right ? 1.03 : 1 }} transition={spring}
+              className={`flex min-h-[8vmin] items-center justify-between gap-[1vmin] px-[2.4vmin] py-[0.6vmin] text-[3.4vmin] font-bold leading-tight ${CARD} ${shown && i === g.right ? "!bg-sun" : ""}`}
+            >
+              <span>{o}{shown && i === g.right && g.fact && <bdi className="block text-[2.8vmin]">{g.fact}</bdi>}</span><Faces view={view} seats={g.picks.filter((p) => p.option === i).map((p) => p.seat)} size="4vmin" />
+            </motion.li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
   return (
     <>
       {g.clip && <Clip url={g.clip} play={sound} />}

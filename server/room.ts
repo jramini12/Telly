@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { ControllerView, Game, Rank, Rng } from "./game.ts";
+import { battle } from "./games/battle.ts";
 import { bingo } from "./games/bingo.ts";
 import { bluff } from "./games/bluff.ts";
 import { closest } from "./games/closest.ts";
@@ -30,7 +31,7 @@ import { addInk, type Ink, type Line } from "./ink.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAMES: Game<any>[] = [
   snakes, ludo, property, hokm,
-  kart, trails, knockoff, floor, redlight,
+  kart, battle, trails, knockoff, floor, redlight,
   potato, tug, bingo, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, closest, meter, likely, never,
   trivia, logos, flags, emoji, trueFalse, screen, food, iran, christmas, songs, themes,
 ];

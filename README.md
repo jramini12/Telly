@@ -5,6 +5,7 @@ Games where the TV shows the board and your phone is the controller.
 | Game | Players |
 | --- | --- |
 | Kart Race | 2 to 10 |
+| Car Battle | 2 to 10 |
 | Trails | 2 to 10 |
 | Knock Off | 2 to 10 |
 | Falling Floor | 2 to 10 |

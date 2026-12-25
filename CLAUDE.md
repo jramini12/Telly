@@ -4,7 +4,7 @@
 
 ## What this is
 
-Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Thirty-five games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
+Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Thirty-six games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
 
 ## Commands
 
@@ -31,7 +31,7 @@ Telly (working name): board and party games for one room. The TV shows the board
 
 Write `server/games/<name>.ts` to the `Game` interface and add it to `GAMES` in `server/room.ts`. The phone draws whatever `view()` returns (headline, buttons, cards, bingo card, dial, form, text box, drawing pad), so it usually needs no change. On the TV, a board game needs a scene and a rail in `BOARDS` in `Tv.tsx`; a party game needs a component in `CONTENT` in `Party.tsx`.
 
-A game that never stops moving (Kart Race) also has `live`: the room runs `tick` twenty times a second, phones send `steer`, and TVs get a small `frame` message. Phones and the rail only update when `mark` changes, so keep fast-changing numbers out of it. For a game in short rounds, write a spec for `rounds()` in `server/games/rounds.ts` (it handles the countdown, points and who is out) and a scene in `src/components/tv/games/Action.tsx`.
+A game that never stops moving (Kart Race) also has `live`: the room runs `tick` twenty times a second, phones send `steer`, and TVs get a small `frame` message. Phones and the rail only update when `mark` changes, so keep fast-changing numbers out of it. For a game in short rounds, write a spec for `rounds()` in `server/games/rounds.ts` (it handles the countdown, points and who is out) and a scene in `src/components/tv/games/Action.tsx`. Guess the Show plays scenes from `server/data/clips.ts` in YouTube's own player: each video must allow embedding, start within 18 seconds (playback can stop after about 50) and not show its title in the picture.
 
 ## Things to know
 

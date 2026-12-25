@@ -24,7 +24,8 @@ import { potato } from "../server/games/potato.ts";
 import { redlight } from "../server/games/redlight.ts";
 import { trails } from "../server/games/trails.ts";
 import { tug } from "../server/games/tug.ts";
-import { THEMES } from "../server/data/themes.ts";
+import { battle, nextTarget } from "../server/games/battle.ts";
+import { SCENES } from "../server/data/clips.ts";
 import { imposter } from "../server/games/imposter.ts";
 import { choices, ludo, type LudoState } from "../server/games/ludo.ts";
 import { mafia } from "../server/games/mafia.ts";
@@ -449,8 +450,59 @@ test("hot potato: it can't go straight back, and whoever holds it goes out", () 
 });
 
 test("guess the show: Iranian comes first, and every answer is a real choice", () => {
-  const set = (title: string) => THEMES.find((t) => t.title === title)!.set;
+  const set = (title: string) => SCENES.find((t) => t.title === title)!.set;
   const played = (mode: string) => themes.create([0, 1], setup(mode)).questions.map((q) => { assert.equal(new Set(q.options).size, 4); return set(q.options[q.right]!); });
   assert.ok(played("iranian").every((x) => x === "iranian"));
   assert.deepEqual(played("both"), [...Array(5).fill("iranian"), ...Array(5).fill("english")]);
+});
+
+test("guess the show: every scene is a different video that starts early enough to play", () => {
+  assert.equal(new Set(SCENES.map((x) => x.video)).size, SCENES.length);
+  assert.equal(new Set(SCENES.map((x) => x.title)).size, SCENES.length);
+  for (const x of SCENES) assert.ok(/^[\w-]{11}$/.test(x.video) && x.start <= 18, x.title);
+  let s = themes.create([0, 1], setup());
+  assert.equal(themes.act(s, 0, "a0", rng, ""), null, "nobody answers before the scene is up");
+  s = themes.expire(s, rng);
+  assert.ok(themes.act(s, 0, "a0", rng, ""));
+  assert.ok((themes.tv(s) as { video: unknown }).video);
+  assert.ok(!JSON.stringify(themes.view(s, 0, String)).includes("video"));
+});
+
+const fight = (mode: string, seats = nine) => battle.expire(battle.create(seats, setup(mode)), rng);
+test("car battle: some go every round until one car is left", () => {
+  assert.deepEqual([10, 9, 6, 4, 3, 2].map(nextTarget), [6, 6, 4, 2, 2, 1]);
+  for (const mode of ["circle", "ice", "ram"]) {
+    let s = fight(mode);
+    const left: number[] = [];
+    while (!battle.done(s)) {
+      while (s.step === "play") s = battle.live!.tick(s, 0.05, rng);
+      left.push(battle.turn({ ...s, step: "play" }).length);
+      s = battle.expire(s, rng);
+      if (!battle.done(s)) s = battle.expire(s, rng);
+    }
+    assert.ok(left.every((n, i) => i === 0 || n < left[i - 1]!), `${mode} ${left}`);
+    assert.equal(left.at(-1), 1);
+    const places = battle.ranking(s).map((r) => r.place);
+    assert.deepEqual(places, nine.map((n) => n + 1));
+  }
+});
+
+test("car battle: outside the circle you get a warning, then you're out", () => {
+  let s = fight("circle", [0, 1, 2]);
+  s = { ...s, zone: { ...s.zone, tx: 0, ty: 0 }, cars: { ...s.cars, 0: { ...s.cars[0]!, x: 4.7, y: 0 }, 1: { ...s.cars[1]!, x: 0, y: 0 }, 2: { ...s.cars[2]!, x: 0, y: 1 } } };
+  while (!s.cars[0]!.hurt) s = battle.live!.tick(s, 0.05, rng);
+  assert.equal(battle.view(s, 0, String).headline, "Get back in!");
+  while (s.step === "play") s = battle.live!.tick(s, 0.05, rng);
+  assert.equal(s.out[0]!.seat, 0);
+  assert.equal(battle.view(s, 0, String).headline, "You came 3rd");
+  assert.equal(battle.live!.stick!(battle.expire(s, rng), 0, 1, 0).cars[0], undefined);
+});
+
+test("car battle: a jump clears a hole, and the button needs a rest", () => {
+  let s = fight("ice", [0, 1, 2]);
+  s = { ...s, t: 2, ice: s.ice.map(() => -99) };
+  s = battle.act(s, 0, "go", rng, "") ?? { ...s, cars: { ...s.cars, 0: { ...s.cars[0]!, air: 0.6, rest: 1 } } };
+  assert.equal(battle.act(s, 0, "go", rng, ""), null);
+  s = battle.live!.tick({ ...s, cars: { ...s.cars, 0: { ...s.cars[0]!, air: 0.6 } } }, 0.05, rng);
+  assert.ok(!s.out.some((o) => o.seat === 0));
 });

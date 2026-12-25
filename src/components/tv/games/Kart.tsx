@@ -216,15 +216,28 @@ function Things({ frames, still }: { frames: Frames; still: boolean }) {
   );
 }
 
+/** A car 2 long, pointing down the board. */
+export function CarBody({ colour }: { colour: Player["colour"] }) {
+  const shell = useMemo(() => new RoundedBoxGeometry(1.35, 0.5, 2.1, 4, 0.2), []);
+  const nose = useMemo(() => new RoundedBoxGeometry(0.8, 0.34, 0.8, 4, 0.15), []);
+  useEffect(() => () => { shell.dispose(); nose.dispose(); }, [shell, nose]);
+  return (
+    <>
+      <mesh geometry={shell} position-y={0.5}><meshStandardMaterial color={hex(colour)} roughness={0.55} /></mesh>
+      <mesh geometry={nose} position={[0, 0.42, 1.2]}><meshStandardMaterial color="#fffdf7" roughness={0.6} /></mesh>
+      <mesh position={[0, 1.02, -0.85]}><boxGeometry args={[1.5, 0.12, 0.4]} /><meshStandardMaterial color={hex(colour)} roughness={0.55} /></mesh>
+      {[[-0.78, 0.75], [0.78, 0.75], [-0.78, -0.75], [0.78, -0.75]].map(([x, z], i) => (
+        <mesh key={i} position={[x!, 0.36, z!]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.36, 0.36, 0.34, 18]} /><meshStandardMaterial color="#16062f" roughness={0.8} /></mesh>
+      ))}
+    </>
+  );
+}
 function Racer({ player, frames, still }: { player: Player; frames: Frames; still: boolean }) {
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const face = useRef<THREE.Group>(null);
   const flame = useRef<THREE.Group>(null);
   const was = useRef({ spin: false, boost: false, spun: 0, d: 0, lean: 0 });
-  const shell = useMemo(() => new RoundedBoxGeometry(1.35, 0.5, 2.1, 4, 0.2), []);
-  const nose = useMemo(() => new RoundedBoxGeometry(0.8, 0.34, 0.8, 4, 0.15), []);
-  useEffect(() => () => { shell.dispose(); nose.dispose(); }, [shell, nose]);
   useFrame(({ camera, clock }, dt) => {
     const g = group.current;
     const at = spotOf(frames, player.seat);
@@ -253,12 +266,7 @@ function Racer({ player, frames, still }: { player: Player; frames: Frames; stil
     <group ref={group} visible={false}>
       <mesh rotation-x={-Math.PI / 2} position-y={0.03}><circleGeometry args={[1.35, 28]} /><meshBasicMaterial color="#16062f" transparent opacity={0.45} depthWrite={false} /></mesh>
       <group ref={body}>
-        <mesh geometry={shell} position-y={0.5}><meshStandardMaterial color={hex(player.colour)} roughness={0.55} /></mesh>
-        <mesh geometry={nose} position={[0, 0.42, 1.2]}><meshStandardMaterial color="#fffdf7" roughness={0.6} /></mesh>
-        <mesh position={[0, 1.02, -0.85]}><boxGeometry args={[1.5, 0.12, 0.4]} /><meshStandardMaterial color={hex(player.colour)} roughness={0.55} /></mesh>
-        {[[-0.78, 0.75], [0.78, 0.75], [-0.78, -0.75], [0.78, -0.75]].map(([x, z], i) => (
-          <mesh key={i} position={[x!, 0.36, z!]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.36, 0.36, 0.34, 18]} /><meshStandardMaterial color="#16062f" roughness={0.8} /></mesh>
-        ))}
+        <CarBody colour={player.colour} />
         <group ref={flame} visible={false}>
           {[-0.35, 0.35].map((x) => <mesh key={x} position={[x, 0.5, -1.6]} rotation-x={-Math.PI / 2}><coneGeometry args={[0.24, 1.2, 12]} /><meshBasicMaterial color="#ffc93c" /></mesh>)}
         </group>
