@@ -147,6 +147,7 @@ function mash(id: string, mode: string | undefined, n: number, leave: number) {
     if (Math.random() < leave) { room.leave(any(room.players).seat); continue; }
     if (Math.random() < leave * 3) { const p = any(room.players); if (p.connected) room.disconnect(p.seat); else room.rejoin(p.token); continue; }
     const seat = any(room.players).seat;
+    room.steer(seat, any([-1, 0, 1] as const));
     const v = room.phoneView(seat)!;
     const presses: [string, string][] = v.buttons.filter((b) => b.enabled && b.seat !== undefined || b.enabled).map((b) => [b.id, ""]);
     for (const c of v.cards ?? []) if (c.enabled) presses.push([`c${c.id}`, ""]);
@@ -204,4 +205,22 @@ test("the phone doesn't give away the move before the TV shows it", () => {
   room.act(0, "start:snakes");
   room.act(0, "roll");
   assert.equal(room.phoneView(0)!.detail, "");
+});
+
+test("karts keep moving by themselves, and stop when the host ends the race", () => {
+  const { room, clock } = setup(["A", "B"], Math.random);
+  let frames = 0;
+  room.onFrame = () => frames++;
+  room.act(0, "start:kart");
+  clock.tick(5000);
+  assert.ok(frames > 90 && frames < 110, String(frames));
+  room.steer(0, 1);
+  room.disconnect(0);
+  room.act(room.host!.seat, "lobby");
+  const then = frames;
+  clock.tick(5000);
+  assert.equal(frames, then);
+  room.act(room.host!.seat, "start:ludo");
+  clock.tick(1000);
+  assert.equal(frames, then);
 });

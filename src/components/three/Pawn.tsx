@@ -74,10 +74,30 @@ function usePicture(name: string, colour: string, photo: string | null) {
   return photo && loaded?.url === photo ? loaded.map : fallback;
 }
 
+/** A player's photo, or their first letter, in a thick white ring. */
+export function Medallion({ name, colour, photo }: Pick<Props, "name" | "colour" | "photo">) {
+  const map = usePicture(name, colour, photo);
+  return (
+    <>
+      <mesh rotation-x={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.45, 0.45, 0.12, 48]} />
+        <meshStandardMaterial color="#16062f" roughness={0.7} />
+      </mesh>
+      <mesh position-z={0.062}>
+        <circleGeometry args={[0.42, 48]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.7} />
+      </mesh>
+      <mesh position-z={0.066}>
+        <circleGeometry args={[0.35, 48]} />
+        <meshBasicMaterial map={map} toneMapped={false} />
+      </mesh>
+    </>
+  );
+}
+
 export function Pawn({ name, colour, photo, start, rest, size, move, active, still, lean = 0.72 }: Props) {
   const group = useRef<THREE.Group>(null);
   const run = useRef<{ n: number; start: number; origin: THREE.Vector3 } | null>(null);
-  const map = usePicture(name, colour, photo);
   const scratch = useMemo(() => new THREE.Vector3(), []);
   // Only the first position matters; after that it moves by itself.
   const [from] = useState<[number, number, number]>(() => [start.x, start.y + (still ? 0 : 5), start.z]);
@@ -112,18 +132,7 @@ export function Pawn({ name, colour, photo, start, rest, size, move, active, sti
       </mesh>
       {/* The medallion leans back to face the sofa. */}
       <group position={[0, 0.72, 0]} rotation-x={-lean}>
-        <mesh rotation-x={Math.PI / 2} castShadow>
-          <cylinderGeometry args={[0.45, 0.45, 0.12, 48]} />
-          <meshStandardMaterial color="#16062f" roughness={0.7} />
-        </mesh>
-        <mesh position-z={0.062}>
-          <circleGeometry args={[0.42, 48]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.7} />
-        </mesh>
-        <mesh position-z={0.066}>
-          <circleGeometry args={[0.35, 48]} />
-          <meshBasicMaterial map={map} toneMapped={false} />
-        </mesh>
+        <Medallion name={name} colour={colour} photo={photo} />
       </group>
     </group>
   );

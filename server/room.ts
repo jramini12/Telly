@@ -7,6 +7,7 @@ import { draw } from "./games/draw.ts";
 import { esmFamil } from "./games/esmfamil.ts";
 import { hokm } from "./games/hokm.ts";
 import { imposter } from "./games/imposter.ts";
+import { kart } from "./games/kart.ts";
 import { likely } from "./games/likely.ts";
 import { ludo } from "./games/ludo.ts";
 import { mafia } from "./games/mafia.ts";
@@ -23,7 +24,7 @@ import { addInk, type Ink, type Line } from "./ink.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAMES: Game<any>[] = [
   snakes, ludo, property, hokm,
-  bingo, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, closest, meter, likely, never,
+  kart, bingo, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, closest, meter, likely, never,
   trivia, logos, flags, emoji, trueFalse, screen, food, iran, christmas, songs,
 ];
 export const MAX_PLAYERS = 10;
@@ -32,6 +33,8 @@ export const COLOURS = [
 ] as const;
 
 const AWAY_TURN_MS = 6_000;
+/** How often a live game moves. */
+const TICK_MS = 50;
 const LOBBY_GRACE_MS = 120_000;
 
 export type Clock = {
@@ -111,6 +114,7 @@ export class Room {
   phase: Phase = "lobby";
   onChange: () => void = () => {};
   onInk: (ink: Ink) => void = () => {};
+  onFrame: (frame: unknown) => void = () => {};
   /** The picture being drawn, kept so a screen that reloads gets it back. */
   lines: Line[] = [];
 
@@ -130,6 +134,7 @@ export class Room {
   private stepEnds = 0;
   private deadline: number | null = null;
   private cancelTimer: () => void = () => {};
+  private cancelLive: () => void = () => {};
   private graceTimers = new Map<number, () => void>();
 
   constructor(pin: string, clock: Clock = realClock, rng: Rng = Math.random) {
@@ -186,6 +191,7 @@ export class Room {
     const player = this.players.find((p) => p.seat === seat);
     if (!player || !player.connected) return;
     player.connected = false;
+    this.steer(seat, 0);
     // A locked phone keeps its seat for a while; a game in progress keeps it until the end.
     this.graceTimers.set(seat, this.clock.after(LOBBY_GRACE_MS, () => {
       this.graceTimers.delete(seat);
@@ -257,6 +263,31 @@ export class Room {
     return true;
   }
 
+  /** A phone is holding left (1), right (-1) or neither. */
+  steer(seat: number, way: -1 | 0 | 1): void {
+    if (this.phase === "playing" && this.game?.live && this.game.has(this.state, seat)) this.state = this.game.live.steer(this.state, seat, way);
+  }
+
+  /** Where everything is right now, for a TV that has just opened. */
+  frame(): unknown {
+    return this.game?.live?.frame(this.state) ?? null;
+  }
+
+  /** Keeps a live game moving until it ends. */
+  private run(last = this.clock.now()): void {
+    this.cancelLive = this.clock.after(TICK_MS, () => {
+      const live = this.game!.live!;
+      const now = this.clock.now();
+      const mark = live.mark(this.state);
+      // A Mac that stalls for a moment shouldn't throw everyone into the wall.
+      this.state = live.tick(this.state, Math.min(now - last, 120) / 1000, this.rng);
+      this.onFrame(live.frame(this.state));
+      if (this.game!.done(this.state)) this.finish();
+      if (this.phase === "over" || live.mark(this.state) !== mark) this.onChange();
+      if (this.phase === "playing") this.run(now);
+    });
+  }
+
   isDrawing(seat: number): boolean {
     return this.phase === "playing" && this.game?.drawer?.(this.state) === seat;
   }
@@ -282,6 +313,10 @@ export class Room {
     this.lines = [];
     this.advance();
     this.onChange();
+    if (game.live) {
+      this.onFrame(game.live.frame(this.state));
+      this.run();
+    }
     return true;
   }
 
@@ -332,6 +367,7 @@ export class Room {
 
   private finish(): void {
     this.cancelTimer();
+    this.cancelLive();
     this.busy = false;
     this.deadline = null;
     this.phase = "over";
@@ -339,6 +375,7 @@ export class Room {
 
   private toLobby(): void {
     this.cancelTimer();
+    this.cancelLive();
     this.busy = false;
     this.deadline = null;
     this.phase = "lobby";
@@ -352,6 +389,7 @@ export class Room {
 
   dispose(): void {
     this.cancelTimer();
+    this.cancelLive();
     for (const cancel of this.graceTimers.values()) cancel();
     this.graceTimers.clear();
   }
@@ -398,7 +436,7 @@ export class Room {
     const timer = this.timer();
     return {
       ...view, ...face(me), ...timer, isHost, phase: this.phase,
-      msLeft: view.tone === "you" ? timer.msLeft : null,
+      msLeft: view.tone === "you" && !view.steer ? timer.msLeft : null,
       picker: isHost && this.phase === "lobby" ? { games: GAMES.map(this.info), chosen: this.chosen, mode: this.mode } : null,
       faces: this.players.filter((p) => view.buttons.some((b) => b.seat === p.seat)).map(face),
     };

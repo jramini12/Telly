@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import type { Button, ControllerView } from "../../../server/game.ts";
 import type { Face, GameInfo, PhoneView } from "../../../server/room.ts";
 import { Avatar } from "@/components/Avatar";
@@ -106,6 +106,36 @@ export function Dial({ dial, act }: { dial: NonNullable<ControllerView["dial"]>;
       )}
     </div>
   );
+}
+
+/** Two pads to hold. Left and right are the same as on the TV, because the TV looks from behind. */
+export function Steering({ steer }: { steer: (way: -1 | 0 | 1) => void }) {
+  const [held, setHeld] = useState({ left: false, right: false });
+  const way = held.left === held.right ? 0 : held.left ? 1 : -1;
+  const send = useEffectEvent(steer);
+  useEffect(() => {
+    send(way);
+    if (!way) return;
+    // Said again while it's held, in case the phone dropped off the Wi-Fi for a moment.
+    const again = setInterval(() => send(way), 400);
+    return () => clearInterval(again);
+  }, [way]);
+  const pad = (side: "left" | "right") => {
+    const hold = (on: boolean) => setHeld((h) => (h[side] === on ? h : { ...h, [side]: on }));
+    return (
+      <button
+        aria-label={side === "left" ? "Steer left" : "Steer right"} aria-pressed={held[side]}
+        className={`grid touch-none select-none place-items-center rounded-[28px] border-[3px] border-ink [-webkit-touch-callout:none] ${held[side] ? "translate-y-[5px] bg-sun" : "bg-paper shadow-[0_5px_0_var(--ink)]"}`}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); hold(true); }}
+        onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onLostPointerCapture={() => hold(false)}
+        onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") hold(true); }} onKeyUp={() => hold(false)} onBlur={() => hold(false)}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <svg viewBox="0 0 100 100" className={`w-24 max-w-[60%] ${side === "right" ? "-scale-x-100" : ""}`} aria-hidden><path d="M62 14 24 50l38 36V64h20V36H62z" fill="currentColor" strokeLinejoin="round" stroke="currentColor" strokeWidth="8" /></svg>
+      </button>
+    );
+  };
+  return <div className="grid h-full grid-cols-2 gap-4 pb-1.5">{pad("left")}{pad("right")}</div>;
 }
 
 /** All the Esm Famil boxes. Each is sent shortly after typing stops, so nothing is lost when someone calls stop. */

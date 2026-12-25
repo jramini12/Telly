@@ -1,11 +1,15 @@
 import { motion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import type { TvView } from "../../../server/room.ts";
 import { Avatar } from "@/components/Avatar";
 import { Name } from "@/components/Name";
 import { hex } from "@/lib/players";
 
-export type GameProps = { view: TvView; still: boolean; sound: boolean };
+export type GameProps = {
+  view: TvView; still: boolean; sound: boolean;
+  /** The last two updates of a live game, and when the newer one came. Read while drawing, never rendered. */
+  frames: RefObject<unknown>;
+};
 export type Player = TvView["players"][number];
 export const spring = { type: "spring", stiffness: 420, damping: 34 } as const;
 export const playerOf = (view: TvView, seat: number | null | undefined) => view.players.find((p) => p.seat === seat);

@@ -4,6 +4,7 @@ Games where the TV shows the board and your phone is the controller.
 
 | Game | Players |
 | --- | --- |
+| Kart Race | 2 to 10 |
 | Bingo | 2 to 10 |
 | Pantomime | 3 to 10 |
 | Who Said That? | 3 to 10 |

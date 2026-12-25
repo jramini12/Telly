@@ -70,3 +70,12 @@ export function playWin() {
   const t = ctx.currentTime;
   [523, 523, 523, 698, 880, 784, 698, 1047].forEach((f, i) => note(t + i * 0.16, f, f, i === 7 ? 0.9 : 0.24, "triangle", 0.18));
 }
+
+export function playRace(kind: "beep" | "go" | "hit" | "boost") {
+  if (!ready()) return;
+  const t = ctx!.currentTime;
+  if (kind === "beep") note(t, 440, 442, 0.22);
+  if (kind === "go") note(t, 880, 884, 0.5);
+  if (kind === "hit") note(t, 620, 110, 0.5, "sawtooth", 0.08);
+  if (kind === "boost") note(t, 220, 900, 0.35, "square", 0.05);
+}

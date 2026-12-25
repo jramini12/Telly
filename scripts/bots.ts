@@ -15,11 +15,17 @@ for (let i = 0; i < Number(count); i++) {
   const act = (id: string, value?: string) => ws.send(JSON.stringify({ t: "act", id, step: view!.step, ...(value === undefined ? {} : { value }) }));
   const play = () => {
     const v = view!;
-    if (v.phase !== "playing") return;
+    if (v.phase !== "playing") { timer = undefined; return; }
     if (v.form) for (const f of v.form.fields) if (!f.value) act(`f:${f.key}`, v.form.letter + any(["a", "aa", "ab", "ana"]));
     if (v.input) act(v.input.id, v.input.numeric ? String(Math.floor(Math.random() * 2000)) : v.input.id === "lie" || v.input.id === "say" ? LIES[i]! : any(["cat", "house", "snowman", "a big dog"]));
     if (v.dial?.target === null) act("dial", String(Math.floor(Math.random() * 101)));
     if (v.draw) for (let k = 0; k < 6; k++) ws.send(JSON.stringify({ t: "ink", ink: { op: "line", c: k, w: k % 2, p: Array.from({ length: 60 }, (_, j) => Math.round(500 + (120 + k * 55) * (j % 2 ? Math.sin(j / 9) : Math.cos((j + 1) / 9)))) } }));
+    if (v.steer) {
+      ws.send(JSON.stringify({ t: "steer", way: any([-1, 0, 0, 1, 1]) }));
+      if (v.buttons[0]?.enabled && Math.random() < 0.2) act("item");
+      timer = setTimeout(play, 250);
+      return;
+    }
     // Bingo: tap everything. Only called numbers count.
     if (v.grid) { v.grid.forEach((c, k) => { if (!c.on) act(`m${k}`); }); act("bingo"); timer = setTimeout(play, 1500); return; }
     const cards = v.cards?.filter((c) => c.enabled) ?? [];
@@ -35,7 +41,7 @@ for (let i = 0; i < Number(count); i++) {
     if (m.t !== "phone") return;
     const fresh = !view || view.step !== m.view.step || view.buttons.length !== m.view.buttons.length || view.tone !== m.view.tone;
     view = m.view as PhoneView;
-    if (!fresh) return;
+    if (!fresh || (view.steer && timer)) return;
     clearTimeout(timer);
     timer = setTimeout(play, 900 + Math.random() * 1200);
   });

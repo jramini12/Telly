@@ -15,6 +15,7 @@ import { site } from "@/lib/site";
 import { useSocket } from "@/lib/useSocket";
 import { playerOf, spring, type GameProps, type Player } from "./bits";
 import { HokmRail, HokmScene } from "./games/Hokm";
+import { KartRail, KartScene } from "./games/Kart";
 import { LudoRail, LudoScene } from "./games/Ludo";
 import { PropertyRail, PropertyScene } from "./games/Property";
 import { SnakesBoard, SnakesRail } from "./games/Snakes";
@@ -24,6 +25,7 @@ import { muteSound, playJoin, playMove, playStep, playWin, unlockSound } from ".
 const BOARDS: Record<string, { Scene: (p: GameProps) => ReactNode; Rail: (p: GameProps) => ReactNode }> = {
   snakes: { Scene: SnakesBoard, Rail: SnakesRail }, ludo: { Scene: LudoScene, Rail: LudoRail },
   property: { Scene: PropertyScene, Rail: PropertyRail }, hokm: { Scene: HokmScene, Rail: HokmRail },
+  kart: { Scene: KartScene, Rail: KartRail },
 };
 type Ready = Extract<ServerMessage, { t: "tv-ready" }>;
 const SAVED = "telly-tv";
@@ -57,6 +59,7 @@ export default function Tv() {
   const [sound, setSound] = useState(false);
   const lines = useRef<Line[]>([]);
   const [inkN, setInkN] = useState(0);
+  const frames = useRef<{ a: unknown; b: unknown; at: number } | null>(null);
 
   const { online, send } = useSocket(
     () => {
@@ -74,6 +77,8 @@ export default function Tv() {
       } else if (m.t === "ink") {
         addInk(lines.current, m.ink);
         setInkN((n) => n + 1);
+      } else if (m.t === "frame") {
+        frames.current = { a: frames.current?.b ?? m.frame, b: m.frame, at: performance.now() };
       }
     },
   );
@@ -92,7 +97,7 @@ export default function Tv() {
     } else setSound(await unlockSound());
   };
 
-  const props = { view, still, sound };
+  const props = { view, still, sound, frames };
   const id = view.phase === "lobby" ? view.chosen.id : view.gameId!;
   const party = view.phase !== "lobby" && isParty(id);
   const board = view.phase === "lobby" ? undefined : BOARDS[id];
@@ -113,14 +118,14 @@ export default function Tv() {
             <aside className="absolute inset-y-0 right-0 flex w-[31vw] flex-col justify-center py-[4vmin] pr-[4vmin] portrait:inset-x-0 portrait:top-auto portrait:h-[42dvh] portrait:w-auto portrait:px-[4vmin]">
               {view.phase === "lobby" && <Lobby view={view} ready={ready} />}
               {view.phase === "playing" && board && <><h1 className="sr-only">{view.chosen.name}</h1><board.Rail {...props} /></>}
-              {view.phase === "over" && <Podium view={view} />}
+              {view.phase === "over" && (id === "kart" ? <div className="rounded-[3vmin] border-[0.45vmin] border-ink bg-plum p-[2.4vmin] shadow-[0_0.9vmin_0_var(--ink)]"><Podium view={view} /></div> : <Podium view={view} />)}
             </aside>
           </>
         )}
 
         <button
           onClick={toggleSound}
-          className={`press absolute bg-paper px-[2.2vmin] ${party ? "right-[3vmin] top-[2.6vmin]" : "bottom-[2.4vmin] left-[3vmin]"} py-[0.9vmin] text-[2.4vmin]`}
+          className={`press absolute bg-paper px-[2.2vmin] ${party ? "right-[3vmin] top-[2.6vmin]" : board && id === "kart" ? "left-[3vmin] top-[2.6vmin]" : "bottom-[2.4vmin] left-[3vmin]"} py-[0.9vmin] text-[2.4vmin]`}
         >
           {sound ? "Turn sound off" : "Turn sound on"}
         </button>

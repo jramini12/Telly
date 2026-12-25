@@ -15,6 +15,8 @@ import { CALLS } from "../server/data/bingo.ts";
 import { draw } from "../server/games/draw.ts";
 import { esmFamil, same } from "../server/games/esmfamil.ts";
 import { hokm, playable, winnerOf } from "../server/games/hokm.ts";
+import { BOXES, kart, LEASH, type KartFrame, type KartTv } from "../server/games/kart.ts";
+import { LAP, road } from "../server/games/track.ts";
 import { imposter } from "../server/games/imposter.ts";
 import { choices, ludo, type LudoState } from "../server/games/ludo.ts";
 import { mafia } from "../server/games/mafia.ts";
@@ -318,4 +320,59 @@ test("a bit of everything mixes the quizzes", () => {
   const s = trivia.create([0, 1], { ...setup(), mode: "mix" });
   assert.equal(s.questions.length, 12);
   assert.equal(s.questions.filter((q) => q.art).length, 6);
+});
+
+type KartState = ReturnType<typeof kart.create>;
+const go = (n: number) => kart.expire(kart.create(Array.from({ length: n }, (_, i) => i), setup("3")), rng);
+const run = (s: KartState, seconds: number) => { for (let i = 0; i < seconds * 20 && !s.over; i++) s = kart.live!.tick(s, 0.05, rng); return s; };
+const at = (s: KartState, seat: number) => (kart.live!.frame(s) as KartFrame).k.find((k) => k[0] === seat)!;
+
+test("karts: nobody moves before go, and left steers left", () => {
+  const ready = kart.create([0, 1], setup("3"));
+  assert.equal(kart.live!.tick(ready, 0.05, rng), ready);
+  const s = kart.live!.steer(kart.live!.steer(go(2), 0, 1), 1, -1);
+  const later = run(s, 0.6);
+  assert.ok(at(later, 0)[2] > at(s, 0)[2]);
+  assert.ok(at(later, 1)[2] < at(s, 1)[2]);
+});
+
+test("karts: the road joins up and stays the same width apart", () => {
+  for (let i = 0; i < LAP; i++) {
+    const [a, b] = [road(i), road(i + 1)];
+    assert.ok(Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - 1) < 0.35, `gap at ${i}`);
+    assert.ok(Math.abs(a.bend) < 0.12, `too tight at ${i}`);
+  }
+  assert.ok(BOXES.every((b) => b.s < LAP));
+});
+
+test("karts: a banana spins whoever drives over it, once", () => {
+  let s = go(2);
+  s = { ...s, karts: { 0: { ...s.karts[0]!, s: 20, d: 0, item: "peel" }, 1: { ...s.karts[1]!, s: 10, d: 0 } } };
+  s = kart.act(s, 0, "item", rng, "")!;
+  assert.equal(kart.act(s, 0, "item", rng, ""), null);
+  s = run(s, 2.5);
+  assert.equal((kart.live!.frame(s) as KartFrame).peels.length, 0);
+  assert.ok(s.karts[1]!.safe > 0);
+  assert.equal(s.karts[0]!.safe, 0);
+});
+
+test("karts: a rocket hits the next kart in front, never whoever fired it", () => {
+  let s = go(3);
+  s = { ...s, karts: { 0: { ...s.karts[0]!, s: 5, d: 0, item: "rocket" }, 1: { ...s.karts[1]!, s: 18, d: 2 }, 2: { ...s.karts[2]!, s: 30, d: -2 } } };
+  s = run(kart.act(s, 0, "item", rng, "")!, 1.2);
+  assert.ok(s.karts[1]!.safe > 0);
+  assert.deepEqual([s.karts[0]!.safe, s.karts[2]!.safe], [0, 0]);
+});
+
+test("karts: everyone stays on screen, and the race ends soon after the first one home", () => {
+  let s = go(10);
+  while (!s.over) {
+    s = run(s, 0.05);
+    const out = s.seats.filter((x) => s.karts[x]!.time === null).map((x) => s.karts[x]!.s);
+    if (out.length) assert.ok(Math.max(...out) - Math.min(...out) < LEASH + 3);
+  }
+  assert.ok(s.t < 120 && s.t - s.firstIn! <= 15.1);
+  const ranks = kart.ranking(s);
+  assert.deepEqual(ranks.map((r) => r.place), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual((kart.tv(s) as KartTv).order, ranks.map((r) => r.seat));
 });

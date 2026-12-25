@@ -38,6 +38,8 @@ export type ControllerView = {
   grid?: { n: number; on: boolean }[];
   /** Playing cards in this player's hand. Playing one sends "c<id>". */
   cards?: { id: string; enabled: boolean }[];
+  /** Two big pads to hold, for steering. */
+  steer?: boolean;
 };
 
 /** Players who tie share a place. */
@@ -78,6 +80,15 @@ export type Game<S> = {
   anim(state: S): { n: number; ms: number };
   /** What the TV may know. Leave out anything a player shouldn't see yet. */
   tv(state: S): unknown;
+  /** For a game that never stops moving. The room runs it twenty times a second. */
+  live?: {
+    tick(state: S, seconds: number, rng: Rng): S;
+    steer(state: S, seat: number, way: -1 | 0 | 1): S;
+    /** When this changes, every screen gets a full update. */
+    mark(state: S): string;
+    /** Where everything is, for the TV only. Keep it small. */
+    frame(state: S): unknown;
+  };
   /** Who is drawing right now. */
   drawer?(state: S): number | null;
   view(state: S, seat: number, nameOf: (seat: number) => string): ControllerView;

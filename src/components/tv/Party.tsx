@@ -62,7 +62,7 @@ function Quiz({ view, sound }: Props) {
       <Sub>{g.clip ? "Song" : "Question"} {g.i + 1} of {g.total}</Sub>
       <Question>{g.q}</Question>
       {g.art?.kind === "emoji" && <motion.p key={g.i} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="text-center text-[14vmin] leading-none">{g.art.value}</motion.p>}
-      {g.clip && !shown && !sound && <p className="mx-auto rounded-full bg-sun px-[3vmin] py-[1.4vmin] text-[3.2vmin] font-bold text-ink">Press &ldquo;Turn sound on&rdquo; at the top right to hear it</p>}
+      {g.clip && !shown && !sound && <p className="mx-auto rounded-full bg-sun px-[3vmin] py-[1.4vmin] text-[3.2vmin] font-bold text-ink">The song plays from the computer running the game. Turn sound on there</p>}
       {g.clip && !shown && sound && (
         <div className="mx-auto flex h-[9vmin] items-center gap-[1vmin]" aria-hidden>
           {Array.from({ length: 21 }, (_, i) => <span key={i} className="beat w-[1.1vmin] rounded-full bg-sun" style={{ animationDelay: `${(i * 137) % 900}ms` }} />)}

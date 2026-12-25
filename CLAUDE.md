@@ -4,7 +4,7 @@
 
 ## What this is
 
-Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Twenty-seven games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
+Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Twenty-eight games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
 
 ## Commands
 
@@ -30,6 +30,8 @@ Telly (working name): board and party games for one room. The TV shows the board
 ## Adding a game
 
 Write `server/games/<name>.ts` to the `Game` interface and add it to `GAMES` in `server/room.ts`. The phone draws whatever `view()` returns (headline, buttons, cards, bingo card, dial, form, text box, drawing pad), so it usually needs no change. On the TV, a board game needs a scene and a rail in `BOARDS` in `Tv.tsx`; a party game needs a component in `CONTENT` in `Party.tsx`.
+
+A game that never stops moving (Kart Race) also has `live`: the room runs `tick` twenty times a second, phones send `steer`, and TVs get a small `frame` message. Phones and the rail only update when `mark` changes, so keep fast-changing numbers out of it.
 
 ## Things to know
 

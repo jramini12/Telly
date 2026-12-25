@@ -78,6 +78,7 @@ function createRoom(): Open | null {
   };
   open.room.onChange = () => broadcast(open);
   open.room.onInk = (ink) => { for (const tv of open.tvs) send(tv, { t: "ink", ink }); };
+  open.room.onFrame = (frame) => { for (const tv of open.tvs) send(tv, { t: "frame", frame }); };
   rooms.set(pin, open);
   return open;
 }
@@ -99,6 +100,7 @@ function parse(data: unknown): ClientMessage | null {
     if (m.t === "join" && str("pin") && str("name")) return m as ClientMessage;
     if (m.t === "rejoin" && str("pin") && str("token")) return m as ClientMessage;
     if (m.t === "pick" && str("id")) return m as ClientMessage;
+    if (m.t === "steer" && (m.way === -1 || m.way === 0 || m.way === 1)) return { t: "steer", way: m.way };
     if (m.t === "act" && str("id")) {
       return { t: "act", id: String(m.id), value: str("value") ? String(m.value) : "", ...(typeof m.step === "number" ? { step: m.step } : {}) };
     }
@@ -147,6 +149,10 @@ function onSocket(ws: WebSocket) {
       if (open?.tvs.has(ws)) open.room.pick(msg.id);
       return;
     }
+    if (msg.t === "steer") {
+      if (open && seat !== null) open.room.steer(seat, msg.way);
+      return;
+    }
     if (msg.t === "ink") {
       if (open && seat !== null) open.room.ink(seat, msg.ink);
       return;
@@ -166,6 +172,7 @@ function onSocket(ws: WebSocket) {
       });
       send(ws, { t: "tv", view: room.room.tvView() });
       send(ws, { t: "ink", ink: { op: "all", lines: room.room.lines } });
+      if (room.room.frame()) send(ws, { t: "frame", frame: room.room.frame() });
       return;
     }
 
