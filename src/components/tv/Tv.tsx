@@ -179,24 +179,24 @@ function Lobby({ view, ready }: { view: TvView; ready: Ready }) {
   );
 }
 
-const GROUPS = [["party", "Party games"], ["board", "Board and card games"]] as const;
+const GROUPS = [["party", "Party games"], ["quiz", "Quizzes"], ["board", "Board and card games"]] as const;
 
 /** Every game there is. The host picks on their phone, or anyone can click one here. */
 function Games({ games, chosen, pick }: { games: GameInfo[]; chosen: GameInfo; pick: (id: string) => void }) {
   return (
-    <section className="absolute inset-y-0 left-[4vmin] flex w-[63vw] flex-col justify-center gap-[1.8vmin] pb-[7vmin] pt-[3vmin] portrait:bottom-[43dvh] portrait:w-auto portrait:right-[4vmin]">
-      <h1 className="display text-[6.4vmin]">Pick a game</h1>
+    <section className="absolute inset-y-0 left-[4vmin] flex w-[63vw] flex-col justify-center gap-[1.2vmin] pb-[7vmin] pt-[2vmin] portrait:bottom-[43dvh] portrait:w-auto portrait:right-[4vmin]">
+      <h1 className="display text-[5vmin]">Pick a game</h1>
       {GROUPS.map(([group, title]) => (
         <div key={group}>
           <h2 className="mb-[0.9vmin] text-[2.6vmin] font-bold">{title}</h2>
-          <ul className="grid grid-cols-4 gap-[1.2vmin]">
+          <ul className="grid grid-cols-5 gap-[1vmin]">
             {games.filter((g) => g.group === group).map((g) => (
               <li key={g.id}>
                 <button
                   aria-pressed={g.id === chosen.id} onClick={() => pick(g.id)}
-                  className={`flex h-[9.8vmin] w-full flex-col justify-center rounded-[1.8vmin] border-[0.45vmin] border-ink px-[1.6vmin] text-left ${g.id === chosen.id ? "bg-sun text-ink shadow-[0_0.7vmin_0_var(--ink)]" : "bg-plum"}`}
+                  className={`flex h-[8.8vmin] w-full flex-col justify-center rounded-[1.8vmin] border-[0.45vmin] border-ink px-[1vmin] text-left ${g.id === chosen.id ? "bg-sun text-ink shadow-[0_0.7vmin_0_var(--ink)]" : "bg-plum"}`}
                 >
-                  <span className="text-[2.7vmin] font-bold leading-[1.1]">{g.name}</span>
+                  <span className="text-[2.4vmin] font-bold leading-[1.1]">{g.name}</span>
                   <span className="text-[2.4vmin] font-medium leading-tight tabular-nums">{g.min === g.max ? `${g.min} players` : `${g.min} to ${g.max}`}</span>
                 </button>
               </li>

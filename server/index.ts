@@ -8,6 +8,7 @@ import QRCode from "qrcode";
 import { WebSocket, WebSocketServer } from "ws";
 import { readInk } from "./ink.ts";
 import { lanAddress } from "./net.ts";
+import { LOGO_FILES } from "./games/quiz.ts";
 import type { ClientMessage, ServerMessage } from "./protocol.ts";
 import { Room } from "./room.ts";
 
@@ -203,6 +204,24 @@ function onSocket(ws: WebSocket) {
   });
 }
 
+const logoFiles = new Map<string, Promise<Buffer>>();
+/** Fetches a logo once and keeps it. Going through here hides whose it is from anyone reading the page. */
+function logo(path: string): Promise<Buffer> | null {
+  const [, id, colour] = /^\/logo\/([0-9a-f]{16})(\/colour)?$/.exec(path) ?? [];
+  const slug = id && LOGO_FILES.get(id);
+  if (!slug) return null;
+  let file = logoFiles.get(path);
+  if (!file) {
+    file = fetch(`https://cdn.simpleicons.org/${slug}${colour ? "" : "/16062f"}`, { signal: AbortSignal.timeout(8000) }).then(async (r) => {
+      if (!r.ok) throw new Error(`logo ${slug}: ${r.status}`);
+      return Buffer.from((await r.text()).replace(/<title>.*?<\/title>/, ""));
+    });
+    file.catch(() => logoFiles.delete(path));
+    logoFiles.set(path, file);
+  }
+  return file;
+}
+
 async function uploadPhoto(req: IncomingMessage, res: ServerResponse) {
   const token = req.headers["x-player"];
   const open = [...rooms.values()].find((o) => o.room.players.some((p) => p.token === token));
@@ -249,6 +268,13 @@ server.on("request", (req, res) => {
       "content-type": "image/jpeg", "x-content-type-options": "nosniff", "cache-control": "private, max-age=86400",
     });
     res.end(photo);
+  } else if (url.pathname.startsWith("/logo/")) {
+    const file = logo(url.pathname);
+    if (!file) return void res.writeHead(404).end();
+    file.then(
+      (svg) => res.writeHead(200, { "content-type": "image/svg+xml", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "cache-control": "private, max-age=86400" }).end(svg),
+      () => res.writeHead(502, { "cache-control": "no-store" }).end(),
+    );
   } else if (url.pathname === "/qr.svg") {
     const pin = url.searchParams.get("pin") ?? "";
     if (!rooms.has(pin)) return void res.writeHead(404).end();

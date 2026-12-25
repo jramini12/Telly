@@ -21,7 +21,9 @@ import { mafia } from "../server/games/mafia.ts";
 import { meter } from "../server/games/meter.ts";
 import { sameWord } from "../server/games/party.ts";
 import { property, rentOf, START_CASH, type PropertyState } from "../server/games/property.ts";
-import { trivia } from "../server/games/quiz.ts";
+import { CHRISTMAS, EMOJI, FLAGS, FOOD, IRAN, SCREEN, TRUE_FALSE } from "../server/data/quizzes.ts";
+import { LOGOS } from "../server/data/logos.ts";
+import { flags, logos, trivia, trueFalse } from "../server/games/quiz.ts";
 
 const rng = Math.random;
 const setup = (mode?: string) => ({ rng, seen: new Set<string>(), ...(mode ? { mode } : {}) });
@@ -257,4 +259,39 @@ test("the new games keep their secrets off the TV", () => {
     assert.deepEqual((rather.tv(picked) as { answer: unknown; picks: unknown }).picks, {});
     assert.equal((closest.tv(closest.create([0, 1], setup())) as { answer: unknown }).answer, null);
   }
+});
+
+test("every quiz question has one right answer and three different wrong ones", () => {
+  const all = [...QUESTIONS, ...SCREEN, ...FOOD, ...IRAN, ...CHRISTMAS];
+  for (const q of all) {
+    assert.equal(q.length, 5, q[0]);
+    assert.equal(new Set(q).size, 5, q[0]);
+  }
+  assert.equal(new Set([...all, ...TRUE_FALSE].map((q) => q[0])).size, all.length + TRUE_FALSE.length);
+  for (const list of [LOGOS.map((l) => l.kind), EMOJI.map((e) => e[2])]) for (const k of new Set(list)) assert.ok(list.filter((x) => x === k).length >= 4, k);
+  assert.equal(new Set(LOGOS.map((l) => l.name)).size, LOGOS.length);
+  assert.equal(new Set(EMOJI.map((e) => e[1])).size, EMOJI.length);
+  for (const list of Object.values(FLAGS)) for (const c of list.split(",")) assert.match(c, /^[A-Z]{2} \S/);
+});
+
+test("picture quizzes offer four different answers and don't name the logo", () => {
+  for (const game of [logos, flags]) {
+    const s = game.create([0, 1], setup());
+    for (const q of s.questions) assert.equal(new Set(q.options).size, 4);
+  }
+  const s = logos.create([0, 1], setup());
+  assert.match((logos.tv(s) as { art: { value: string } }).art.value, /^\/logo\/[0-9a-f]{16}$/);
+});
+
+test("true or false has two answers and saves the fact for afterwards", () => {
+  const s = trueFalse.create([0, 1], setup());
+  assert.equal(trueFalse.act(s, 0, "a2", Math.random, ""), null);
+  assert.equal((trueFalse.tv(s) as { fact: unknown }).fact, null);
+  assert.ok((trueFalse.tv(trueFalse.expire(s, Math.random)) as { fact: unknown }).fact);
+});
+
+test("a bit of everything mixes the quizzes", () => {
+  const s = trivia.create([0, 1], { ...setup(), mode: "mix" });
+  assert.equal(s.questions.length, 12);
+  assert.equal(s.questions.filter((q) => q.art).length, 6);
 });

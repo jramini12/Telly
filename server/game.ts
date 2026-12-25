@@ -48,7 +48,7 @@ export type Setup = { rng: Rng; mode?: string; /** Questions already used in thi
 export type Game<S> = {
   id: string;
   name: string;
-  group: "board" | "party";
+  group: "party" | "quiz" | "board";
   /** One line for the picker. */
   blurb: string;
   /** How to play, shown on the TV before it starts. */

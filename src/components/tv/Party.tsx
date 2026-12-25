@@ -61,22 +61,36 @@ function Quiz({ view, sound }: Props) {
       {g.clip && <Clip url={g.clip} play={sound} />}
       <Sub>{g.clip ? "Song" : "Question"} {g.i + 1} of {g.total}</Sub>
       <Question>{g.q}</Question>
+      {g.art?.kind === "emoji" && <motion.p key={g.i} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="text-center text-[14vmin] leading-none">{g.art.value}</motion.p>}
       {g.clip && !shown && !sound && <p className="mx-auto rounded-full bg-sun px-[3vmin] py-[1.4vmin] text-[3.2vmin] font-bold text-ink">Press &ldquo;Turn sound on&rdquo; at the top right to hear it</p>}
       {g.clip && !shown && sound && (
         <div className="mx-auto flex h-[9vmin] items-center gap-[1vmin]" aria-hidden>
           {Array.from({ length: 21 }, (_, i) => <span key={i} className="beat w-[1.1vmin] rounded-full bg-sun" style={{ animationDelay: `${(i * 137) % 900}ms` }} />)}
         </div>
       )}
-      <ul className="mx-auto grid w-full max-w-[150vmin] grid-cols-2 gap-[1.8vmin]">
-        {g.options.map((o, i) => (
-          <motion.li
-            key={o} animate={{ opacity: shown && i !== g.right ? 0.72 : 1, scale: shown && i === g.right ? 1.03 : 1 }} transition={spring}
-            className={`flex min-h-[9.5vmin] items-center justify-between gap-[1vmin] px-[2.6vmin] py-[1vmin] text-[3.6vmin] font-bold leading-tight ${CARD} ${shown && i === g.right ? "!bg-sun" : ""}`}
-          >
-            <span>{o}</span><Faces view={view} seats={g.picks.filter((p) => p.option === i).map((p) => p.seat)} />
-          </motion.li>
-        ))}
-      </ul>
+      <div className="mx-auto flex w-full max-w-[150vmin] items-center gap-[4vmin]">
+        {g.art?.kind === "flag" && <motion.p key={g.i} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="shrink-0 text-[32vmin] leading-none">{g.art.value}</motion.p>}
+        {g.art?.kind === "logo" && (
+          <motion.div key={g.i} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className={`relative size-[34vmin] shrink-0 ${CARD}`}>
+            {/* Both are loaded from the start, so the colour is ready for the answer. */}
+            {["", "/colour"].map((c) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={c} src={g.art!.value + c} alt={c ? "" : "The logo"} className={`absolute inset-[4vmin] size-[calc(100%-8vmin)] transition-opacity duration-300 ${(c !== "") === shown ? "opacity-100" : "opacity-0"}`} />
+            ))}
+          </motion.div>
+        )}
+        <ul className="grid min-w-0 flex-1 grid-cols-2 gap-[1.8vmin]">
+          {g.options.map((o, i) => (
+            <motion.li
+              key={o} animate={{ opacity: shown && i !== g.right ? 0.72 : 1, scale: shown && i === g.right ? 1.03 : 1 }} transition={spring}
+              className={`flex min-h-[9.5vmin] items-center justify-between gap-[1vmin] px-[2.6vmin] py-[1vmin] text-[3.6vmin] font-bold leading-tight ${CARD} ${shown && i === g.right ? "!bg-sun" : ""}`}
+            >
+              <span>{o}</span><Faces view={view} seats={g.picks.filter((p) => p.option === i).map((p) => p.seat)} />
+            </motion.li>
+          ))}
+        </ul>
+      </div>
+      {g.fact && <Sub>{g.fact}</Sub>}
     </>
   );
 }
@@ -432,7 +446,7 @@ function Closest({ view }: Props) {
 
 const CONTENT: Record<string, (p: Props) => ReactNode> = {
   bingo: Bingo, pantomime: Pantomime, who: Who, rather: Rather, closest: Closest,
-  trivia: Quiz, songs: Quiz, bluff: Bluff, likely: Likely, never: Never, meter: Meter, draw: Drawing, imposter: Imposter, mafia: Mafia, esmfamil: EsmFamil,
+  trivia: Quiz, logos: Quiz, flags: Quiz, emoji: Quiz, truefalse: Quiz, screen: Quiz, food: Quiz, iran: Quiz, christmas: Quiz, songs: Quiz, bluff: Bluff, likely: Likely, never: Never, meter: Meter, draw: Drawing, imposter: Imposter, mafia: Mafia, esmfamil: EsmFamil,
 };
 export const isParty = (id: string | null) => id !== null && id in CONTENT;
 

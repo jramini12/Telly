@@ -14,7 +14,15 @@ Games where the TV shows the board and your phone is the controller.
 | Rent Day | 2 to 8 |
 | Hokm | 4 |
 | Guess the Song | 2 to 10 |
-| Trivia | 2 to 10 |
+| General Quiz | 2 to 10 |
+| Logo Quiz | 2 to 10 |
+| Flag Quiz | 2 to 10 |
+| Emoji Quiz | 2 to 10 |
+| True or False | 2 to 10 |
+| Film and TV | 2 to 10 |
+| Food and Drink | 2 to 10 |
+| Iran Quiz | 2 to 10 |
+| Christmas Quiz | 2 to 10 |
 | Esm Famil | 2 to 10 |
 | Mafia | 5 to 10 |
 | Find the Imposter | 4 to 10 |

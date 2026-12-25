@@ -4,7 +4,7 @@
 
 ## What this is
 
-Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Nineteen games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
+Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Twenty-seven games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
 
 ## Commands
 
@@ -37,6 +37,8 @@ Write `server/games/<name>.ts` to the `Game` interface and add it to `GAMES` in 
 - The lobby on the TV lists every game. The host picks on their phone, or anyone clicks one on the TV.
 - Each page remembers the build it loaded and reloads itself when the server comes back with a newer one.
 - `tv()` must never return a secret (a role, a hand, the word). The whole room can see it. Secrets go in `view()`, which is per player.
+- Every quiz is made by `quiz()` in `server/games/quiz.ts`. A new topic is a list in `server/data/quizzes.ts` and one `topic()` line, plus its id in `CONTENT` in `Party.tsx`.
+- The Logo Quiz gets its pictures from cdn.simpleicons.org through `/logo/<id>`, so it needs internet. The id hides whose logo it is. Only use logos without the name written on them.
 - Guess the Song plays Apple's 30-second previews from `server/data/songs.ts`, so it needs internet. `node scripts/songs.ts` rebuilds that list.
 - Never stop the server with `pkill`. Stop it by its process number.
 - `TIMING` in `snakes.ts` drives both the server's wait and the TV animation. Change it there only.

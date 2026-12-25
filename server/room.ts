@@ -14,7 +14,7 @@ import { meter } from "./games/meter.ts";
 import { never } from "./games/never.ts";
 import { pantomime } from "./games/pantomime.ts";
 import { property } from "./games/property.ts";
-import { songs, trivia } from "./games/quiz.ts";
+import { christmas, emoji, flags, food, iran, logos, screen, songs, trivia, trueFalse } from "./games/quiz.ts";
 import { rather } from "./games/rather.ts";
 import { snakes } from "./games/snakes.ts";
 import { who } from "./games/who.ts";
@@ -23,7 +23,8 @@ import { addInk, type Ink, type Line } from "./ink.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAMES: Game<any>[] = [
   snakes, ludo, property, hokm,
-  bingo, songs, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, trivia, closest, meter, likely, never,
+  bingo, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, closest, meter, likely, never,
+  trivia, logos, flags, emoji, trueFalse, screen, food, iran, christmas, songs,
 ];
 export const MAX_PLAYERS = 10;
 export const COLOURS = [
@@ -62,7 +63,7 @@ export type JoinError = "full" | "name" | "name-taken";
 type Phase = "lobby" | "playing" | "over";
 export type Face = { seat: number; name: string; colour: string; photo: string | null };
 export type GameInfo = {
-  id: string; name: string; group: "board" | "party"; blurb: string; how: string[]; min: number; max: number; modes: { id: string; label: string }[];
+  id: string; name: string; group: Game<unknown>["group"]; blurb: string; how: string[]; min: number; max: number; modes: { id: string; label: string }[];
   /** Why it can't be played right now. */
   note: string | null;
 };

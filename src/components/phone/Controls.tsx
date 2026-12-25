@@ -174,7 +174,7 @@ export function BingoCard({ grid, act }: { grid: NonNullable<ControllerView["gri
   );
 }
 
-const GROUPS: [GameInfo["group"], string][] = [["party", "Party games"], ["board", "Board and card games"]];
+const GROUPS: [GameInfo["group"], string][] = [["party", "Party games"], ["quiz", "Quizzes"], ["board", "Board and card games"]];
 
 /** The host's list of games. */
 export function Picker({ picker, act }: { picker: NonNullable<PhoneView["picker"]>; act: Act }) {
