@@ -13,7 +13,7 @@ import { Guard } from "@/components/three/Guard";
 import { uploadAvatar } from "@/lib/photo";
 import { hex } from "@/lib/players";
 import { useSocket } from "@/lib/useSocket";
-import { Boxes, Choices, Dial, Hand, Picker, SecretCard, TextBox } from "./Controls";
+import { BingoCard, Boxes, Choices, Dial, Hand, Picker, SecretCard, TextBox } from "./Controls";
 import { Join } from "./Join";
 import { Pad } from "./Pad";
 import { PhotoButtons } from "./PhotoButtons";
@@ -171,7 +171,7 @@ function Controller({ view, error, pad, act, setPhoto, photoFailed }: Controller
   const choices = view.buttons.filter((b) => b.kind === "choice");
   const actions = view.buttons.filter((b) => b.kind !== "choice");
   const typing = view.input !== undefined || view.form !== undefined;
-  const small = typing || view.draw || view.cards || view.picker || choices.length > 4;
+  const small = typing || view.draw || view.grid || view.cards || view.picker || choices.length > 4;
 
   return (
     <main
@@ -212,7 +212,7 @@ function Controller({ view, error, pad, act, setPhoto, photoFailed }: Controller
         </div>
       )}
 
-      <div className={`relative my-3 min-h-0 flex-1 ${small && !view.draw ? "overflow-y-auto overscroll-contain px-1 pt-1" : ""}`}>
+      <div className={`relative my-3 min-h-0 flex-1 ${small && !view.draw && !view.grid ? "overflow-y-auto overscroll-contain px-1 pt-1" : ""}`}>
         {showDie && (
           <Guard>
             <div className="absolute inset-0" aria-hidden onClick={() => roll && act("roll")}>
@@ -244,6 +244,7 @@ function Controller({ view, error, pad, act, setPhoto, photoFailed }: Controller
           </motion.div>
         )}
         {view.card && <SecretCard key={view.step} {...view.card} />}
+        {view.grid && <BingoCard grid={view.grid} act={act} />}
         {view.cards && <Hand cards={view.cards} act={act} />}
         {view.input && <TextBox key={view.step} input={view.input} act={act} />}
         {view.form && <Boxes key={view.form.letter} form={view.form} act={act} />}

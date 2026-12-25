@@ -150,9 +150,11 @@ function mash(id: string, mode: string | undefined, n: number, leave: number) {
     const v = room.phoneView(seat)!;
     const presses: [string, string][] = v.buttons.filter((b) => b.enabled && b.seat !== undefined || b.enabled).map((b) => [b.id, ""]);
     for (const c of v.cards ?? []) if (c.enabled) presses.push([`c${c.id}`, ""]);
-    if (v.input) presses.push([v.input.id, any(["cat", "bread", "dog", `x${i}`])]);
+    if (v.input) presses.push([v.input.id, v.input.numeric ? String(i) : any(["cat", "bread", "dog", `x${i}`])]);
     if (v.dial && v.dial.target === null) presses.push(["dial", String(Math.floor(Math.random() * 101))]);
     if (v.form) for (const f of v.form.fields) presses.push([`f:${f.key}`, v.form.letter + any(["a", "b", "c"])]);
+    // A bingo card doesn't say which numbers have been called, so a wrong tap is allowed to do nothing.
+    if (v.grid) room.act(seat, `m${Math.floor(Math.random() * 25)}`);
     if (!presses.length) continue;
     const [action, value] = any(presses);
     assert.equal(room.act(seat, action, value, v.step), true, `${id}: ${action} was offered but refused`);

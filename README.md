@@ -4,6 +4,11 @@ Games where the TV shows the board and your phone is the controller.
 
 | Game | Players |
 | --- | --- |
+| Bingo | 2 to 10 |
+| Pantomime | 3 to 10 |
+| Who Said That? | 3 to 10 |
+| Would You Rather | 3 to 10 |
+| Closest Guess | 2 to 10 |
 | Snakes and Ladders | 2 to 10 |
 | Ludo | 2 to 4 |
 | Rent Day | 2 to 8 |

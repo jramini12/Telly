@@ -5,6 +5,7 @@ import type { ClientMessage, ServerMessage } from "../../server/protocol.ts";
 export function useSocket(onOpen: () => ClientMessage | null, onMessage: (m: ServerMessage) => void) {
   const [online, setOnline] = useState(false);
   const [replaced, setReplaced] = useState(false);
+  const build = useRef<string | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const opened = useEffectEvent(onOpen);
   const received = useEffectEvent(onMessage);
@@ -25,7 +26,13 @@ export function useSocket(onOpen: () => ClientMessage | null, onMessage: (m: Ser
         const hello = opened();
         if (hello) ws.send(JSON.stringify(hello));
       };
-      ws.onmessage = (e) => received(JSON.parse(String(e.data)) as ServerMessage);
+      ws.onmessage = (e) => {
+        const m = JSON.parse(String(e.data)) as ServerMessage;
+        if (m.t !== "hello") return received(m);
+        // The server came back as a newer version, so this page needs its new code.
+        if (build.current && build.current !== m.build) location.reload();
+        build.current = m.build;
+      };
       ws.onclose = (e) => {
         if (socket.current !== ws || stopped) return;
         setOnline(false);

@@ -15,6 +15,7 @@ Two screens, one game. The TV is watched from a sofa three metres away. The phon
 
 ## Composition
 - **TV back:** violet to magenta ground, slow sunburst behind the board. **Middle:** the 3D board, always the largest thing. **Front:** a rail on the right with whose turn it is and everyone's place.
+- **Lobby on the TV:** every game in a grid on the left with the chosen one in `sun`, joining on the right. People must never have to wonder what else there is.
 - **Party games on the TV:** no rail. The question fills the top, everyone stands along the bottom on a column in their colour that rises with their score. At the end the columns become the podium.
 - **TV safe area:** nothing important within 4vmin of an edge (TVs crop).
 - **Phone:** one column, centred, one primary button in the bottom third where a thumb reaches. Nothing scrolls during play. The host's game list is the only thing that scrolls.

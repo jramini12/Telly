@@ -17,9 +17,11 @@ for (let i = 0; i < Number(count); i++) {
     const v = view!;
     if (v.phase !== "playing") return;
     if (v.form) for (const f of v.form.fields) if (!f.value) act(`f:${f.key}`, v.form.letter + any(["a", "aa", "ab", "ana"]));
-    if (v.input) act(v.input.id, v.input.id === "lie" ? LIES[i]! : any(["cat", "house", "snowman", "a big dog"]));
+    if (v.input) act(v.input.id, v.input.numeric ? String(Math.floor(Math.random() * 2000)) : v.input.id === "lie" || v.input.id === "say" ? LIES[i]! : any(["cat", "house", "snowman", "a big dog"]));
     if (v.dial?.target === null) act("dial", String(Math.floor(Math.random() * 101)));
     if (v.draw) for (let k = 0; k < 6; k++) ws.send(JSON.stringify({ t: "ink", ink: { op: "line", c: k, w: k % 2, p: Array.from({ length: 60 }, (_, j) => Math.round(500 + (120 + k * 55) * (j % 2 ? Math.sin(j / 9) : Math.cos((j + 1) / 9)))) } }));
+    // Bingo: tap everything. Only called numbers count.
+    if (v.grid) { v.grid.forEach((c, k) => { if (!c.on) act(`m${k}`); }); act("bingo"); timer = setTimeout(play, 1500); return; }
     const cards = v.cards?.filter((c) => c.enabled) ?? [];
     const buttons = v.buttons.filter((b) => b.enabled && b.id !== "stop" && !b.pressed);
     if (cards.length) act(`c${any(cards).id}`);

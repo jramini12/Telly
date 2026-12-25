@@ -4,7 +4,7 @@
 
 ## What this is
 
-Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Fourteen games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
+Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Nineteen games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
 
 ## Commands
 
@@ -29,11 +29,13 @@ Telly (working name): board and party games for one room. The TV shows the board
 
 ## Adding a game
 
-Write `server/games/<name>.ts` to the `Game` interface and add it to `GAMES` in `server/room.ts`. The phone draws whatever `view()` returns (headline, buttons, cards, dial, form, text box, drawing pad), so it usually needs no change. On the TV, a board game needs a scene and a rail in `BOARDS` in `Tv.tsx`; a party game needs a component in `CONTENT` in `Party.tsx`.
+Write `server/games/<name>.ts` to the `Game` interface and add it to `GAMES` in `server/room.ts`. The phone draws whatever `view()` returns (headline, buttons, cards, bingo card, dial, form, text box, drawing pad), so it usually needs no change. On the TV, a board game needs a scene and a rail in `BOARDS` in `Tv.tsx`; a party game needs a component in `CONTENT` in `Party.tsx`.
 
 ## Things to know
 
 - The server decides everything. Phones send a button id, sometimes some text, and the step they were looking at, so a late tap is ignored.
+- The lobby on the TV lists every game. The host picks on their phone, or anyone clicks one on the TV.
+- Each page remembers the build it loaded and reloads itself when the server comes back with a newer one.
 - `tv()` must never return a secret (a role, a hand, the word). The whole room can see it. Secrets go in `view()`, which is per player.
 - Guess the Song plays Apple's 30-second previews from `server/data/songs.ts`, so it needs internet. `node scripts/songs.ts` rebuilds that list.
 - Never stop the server with `pkill`. Stop it by its process number.

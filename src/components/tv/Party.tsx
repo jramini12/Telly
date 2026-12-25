@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { TvView } from "../../../server/room.ts";
+import { letterOf, type BingoTv } from "../../../server/games/bingo.ts";
 import type { BluffTv } from "../../../server/games/bluff.ts";
+import { figure, type ClosestTv } from "../../../server/games/closest.ts";
 import type { DrawTv } from "../../../server/games/draw.ts";
 import type { EsmFamilTv } from "../../../server/games/esmfamil.ts";
 import type { ImposterTv } from "../../../server/games/imposter.ts";
@@ -8,8 +10,12 @@ import type { LikelyTv } from "../../../server/games/likely.ts";
 import type { MafiaTv, Role } from "../../../server/games/mafia.ts";
 import type { MeterTv } from "../../../server/games/meter.ts";
 import type { NeverTv } from "../../../server/games/never.ts";
+import type { PantomimeTv } from "../../../server/games/pantomime.ts";
+import type { RatherTv } from "../../../server/games/rather.ts";
+import type { WhoTv } from "../../../server/games/who.ts";
 import type { QuizTv } from "../../../server/games/quiz.ts";
 import type { Points } from "../../../server/games/party.ts";
+import { CALLS } from "../../../server/data/bingo.ts";
 import type { Line } from "../../../server/ink.ts";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Avatar } from "@/components/Avatar";
@@ -18,6 +24,7 @@ import { Guard } from "@/components/three/Guard";
 import { paint } from "@/lib/ink";
 import { Countdown, playerOf, spring, type GameProps, type Player } from "./bits";
 import { colWidth, PartyScene } from "./PartyScene";
+import { say } from "./sound";
 
 type Props = GameProps & { lines: RefObject<Line[]>; inkN: number };
 const CARD = "rounded-[2.6vmin] border-[0.45vmin] border-ink bg-paper text-ink shadow-[0_0.8vmin_0_var(--ink)]";
@@ -296,7 +303,135 @@ function EsmFamil({ view }: Props) {
   );
 }
 
+function Bingo({ view, sound }: Props) {
+  const g = view.game as BingoTv;
+  const now = g.called.at(-1)!;
+  const won = g.step === "won";
+  useEffect(() => {
+    if (sound && !won) say(`${CALLS[now - 1]}. ${now}`);
+  }, [now, won, sound]);
+  return (
+    <div className="mx-auto flex w-full max-w-[165vmin] items-center gap-[5vmin]">
+      <div className="flex w-[52vmin] shrink-0 flex-col items-center text-center" aria-live="polite">
+        <p className="text-[3vmin] font-bold">Playing for {g.prize.name.toLowerCase()}, {g.prize.points} points</p>
+        {won ? (
+          <motion.div key="won" initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="mt-[2vmin] flex flex-col items-center gap-[1.6vmin]">
+            <h1 className="display text-[11vmin] text-sun">Bingo!</h1>
+            <div className="flex gap-[1.6vmin]">{g.winners.slice(0, 3).map((s) => { const p = playerOf(view, s); return p && <Avatar key={s} {...p} size="15vmin" />; })}</div>
+            <p className="text-[4vmin] font-bold">{g.winners.map((s, i) => <span key={s}>{i > 0 && " and "}{who(view, s)}</span>)}</p>
+          </motion.div>
+        ) : (
+          <>
+            <motion.h1
+              key={now} initial={{ y: -90, rotate: -50, opacity: 0 }} animate={{ y: 0, rotate: 0, opacity: 1 }} transition={spring}
+              className="display mt-[1.6vmin] grid size-[31vmin] place-content-center rounded-full border-[0.7vmin] border-ink bg-sun text-ink shadow-[0_1.2vmin_0_var(--ink)]"
+            >
+              <span className="block text-[6vmin]">{letterOf(now)}</span><span className="block text-[15vmin] !leading-[0.9] tabular-nums">{now}</span>
+            </motion.h1>
+            <p className="mt-[2.6vmin] text-[3.8vmin] font-bold">{CALLS[now - 1]}</p>
+          </>
+        )}
+        {g.close.length > 0 && !won && <p className="mt-[1.2vmin] flex items-center gap-[1vmin] text-[2.8vmin] font-bold">One to go <Faces view={view} seats={g.close} /></p>}
+      </div>
+      <ol className="flex min-w-0 flex-1 flex-col gap-[1vmin]" aria-label="Numbers called">
+        {[0, 1, 2, 3, 4].map((r) => (
+          <li key={r} className="flex items-center gap-[0.7vmin]">
+            <span className="display w-[5vmin] shrink-0 text-[5vmin] text-sun" aria-hidden>{"BINGO"[r]}</span>
+            {Array.from({ length: 15 }, (_, i) => r * 15 + i + 1).map((n) => (
+              <span key={n} aria-hidden={!g.called.includes(n)} className={`grid h-[7.4vmin] min-w-0 flex-1 place-items-center rounded-[1.2vmin] text-[3vmin] font-bold tabular-nums ${n === now ? "bg-sun text-ink" : g.called.includes(n) ? "bg-paper text-ink" : "bg-ink/35 text-paper/65"}`}>{n}</span>
+            ))}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Pantomime({ view }: Props) {
+  const g = view.game as PantomimeTv;
+  const p = playerOf(view, g.actor);
+  const right = g.done.filter((d) => d.by !== null).length;
+  return (
+    <>
+      <Sub>Turn {g.t + 1} of {g.total}</Sub>
+      <Question>{g.step === "ready" ? <>{who(view, g.actor)} is up</> : g.step === "go" ? "Shout your guesses!" : <>{who(view, g.actor)} got {right}</>}</Question>
+      {g.step !== "reveal" && p && <motion.div key={g.step} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={spring} className="mx-auto"><Avatar {...p} size={g.done.length ? "13vmin" : "20vmin"} /></motion.div>}
+      {g.step === "ready" && <Sub>{g.talk ? "They describe it without saying the words" : "They act it out. No talking"}</Sub>}
+      <ul className="mx-auto flex max-w-[160vmin] flex-wrap justify-center gap-[1.4vmin]" aria-live="polite">
+        {g.done.map((d, i) => (
+          <motion.li key={i} initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring} className={`flex items-center gap-[1.2vmin] rounded-full py-[0.8vmin] pr-[2.4vmin] text-[3.1vmin] font-bold ${d.by === null ? "bg-plum pl-[2.4vmin]" : "bg-paper pl-[0.9vmin] text-ink"}`}>
+            {d.by !== null && <Faces view={view} seats={[d.by]} />}{d.word}{d.by === null && ", skipped"}
+          </motion.li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Who({ view }: Props) {
+  const g = view.game as WhoTv;
+  const p = playerOf(view, g.author);
+  return (
+    <>
+      <Sub>{g.step === "write" ? `Round ${g.i + 1} of ${g.total}. Answer on your phone` : g.q}</Sub>
+      <Question>{g.text === null ? g.q : <bdi>&ldquo;{g.text}&rdquo;</bdi>}</Question>
+      {g.step === "guess" && <Sub>Who wrote it?</Sub>}
+      {p && (
+        <motion.div initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="flex flex-col items-center gap-[1.2vmin]">
+          <Avatar {...p} size="17vmin" /><p className="display text-[5vmin]"><Name>{p.name}</Name></p>
+          <Faces view={view} seats={Object.entries(g.votes).filter(([, v]) => v === g.author).map(([k]) => Number(k))} />
+        </motion.div>
+      )}
+    </>
+  );
+}
+
+function Rather({ view }: Props) {
+  const g = view.game as RatherTv;
+  const p = playerOf(view, g.hot);
+  const shown = g.step === "reveal";
+  const right = Object.entries(g.picks).filter(([k, v]) => v === g.answer && Number(k) !== g.hot).length;
+  return (
+    <>
+      <Sub>{g.t + 1} of {g.total}</Sub>
+      <Question>Would <Name>{p?.name ?? "they"}</Name> rather&hellip;</Question>
+      <div className="mx-auto flex w-full max-w-[160vmin] items-center gap-[3vmin]">
+        {g.pair.map((text, i) => (
+          <motion.div key={text} animate={{ scale: shown && g.answer === i ? 1.04 : 1 }} transition={spring} className={`flex min-h-[24vmin] flex-1 flex-col items-center justify-center gap-[1.6vmin] p-[2.4vmin] text-center text-[4.6vmin] font-bold leading-tight ${CARD} ${i ? "order-3" : "order-1"} ${shown && g.answer === i ? "!bg-sun" : ""}`}>
+            <span className="text-balance">{text}</span>
+            {shown && <Faces view={view} seats={Object.entries(g.picks).filter(([k, v]) => v === i && Number(k) !== g.hot).map(([k]) => Number(k))} />}
+          </motion.div>
+        ))}
+        {p && <div className="order-2 shrink-0"><Avatar {...p} size="15vmin" /></div>}
+      </div>
+      <Sub>{!shown ? "They pick in secret. Everyone else guesses" : g.answer === null ? "They couldn't decide" : right ? `${people(right)} knew` : "Nobody knew"}</Sub>
+    </>
+  );
+}
+
+function Closest({ view }: Props) {
+  const g = view.game as ClosestTv;
+  const off = (n: number) => Math.abs(n - (g.answer ?? 0));
+  return (
+    <>
+      <Sub>Question {g.i + 1} of {g.total}</Sub>
+      <Question>{g.q}</Question>
+      {g.answer === null ? <Sub>Type your guess. Closest wins</Sub> : (
+        <>
+          <motion.p initial={{ scale: 0.3 }} animate={{ scale: 1 }} transition={spring} className="display text-center text-[13vmin] tabular-nums text-sun">{figure(g.answer, g.unit)}</motion.p>
+          <ol className="mx-auto flex max-w-[165vmin] flex-wrap justify-center gap-[1.4vmin]">
+            {Object.entries(g.guess).sort((a, b) => off(a[1]) - off(b[1])).map(([s, n]) => (
+              <li key={s} className={`flex items-center gap-[1vmin] rounded-full py-[0.7vmin] pl-[0.8vmin] pr-[2.2vmin] text-[3.2vmin] font-bold tabular-nums ${g.gain[Number(s)] ? "bg-paper text-ink" : "bg-plum"}`}><Faces view={view} seats={[Number(s)]} />{figure(n, g.unit)}</li>
+            ))}
+          </ol>
+        </>
+      )}
+    </>
+  );
+}
+
 const CONTENT: Record<string, (p: Props) => ReactNode> = {
+  bingo: Bingo, pantomime: Pantomime, who: Who, rather: Rather, closest: Closest,
   trivia: Quiz, songs: Quiz, bluff: Bluff, likely: Likely, never: Never, meter: Meter, draw: Drawing, imposter: Imposter, mafia: Mafia, esmfamil: EsmFamil,
 };
 export const isParty = (id: string | null) => id !== null && id in CONTENT;

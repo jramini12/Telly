@@ -75,7 +75,7 @@ export function TextBox({ input, act }: { input: NonNullable<ControllerView["inp
       <label className="block text-lg font-bold" htmlFor="answer">{input.label}</label>
       <input
         ref={box} id="answer" value={text} onChange={(e) => setText(e.target.value)} maxLength={input.max} autoComplete="off" autoCorrect="off" spellCheck={false}
-        dir="auto" enterKeyHint="send" className="card mt-2 min-h-14 w-full bg-paper px-4 text-xl font-bold text-ink"
+        dir="auto" enterKeyHint="send" inputMode={input.numeric ? "numeric" : "text"} className="card mt-2 min-h-14 w-full bg-paper px-4 text-xl font-bold text-ink"
       />
       <button className="press mt-5 min-h-16 w-full bg-paper text-2xl">{input.button}</button>
     </form>
@@ -155,6 +155,22 @@ export function Hand({ cards, act }: { cards: NonNullable<ControllerView["cards"
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A bingo card. Tapping a number that hasn't been called does nothing. */
+export function BingoCard({ grid, act }: { grid: NonNullable<ControllerView["grid"]>; act: Act }) {
+  return (
+    <div className="mx-auto grid aspect-square max-h-full w-full max-w-md grid-cols-5 grid-rows-5 gap-1.5" role="group" aria-label="Your bingo card">
+      {grid.map(({ n, on }, i) => (
+        <button
+          key={i} aria-pressed={on} disabled={n === 0} onClick={() => { if (!on) act(`m${i}`); }}
+          className={`grid min-h-0 place-items-center rounded-xl border-[3px] border-ink font-bold tabular-nums ${n ? "text-2xl" : "text-sm"} ${on ? "bg-ink text-paper" : "bg-paper text-ink active:bg-sun"}`}
+        >
+          {n || "Free"}
+        </button>
+      ))}
+    </div>
   );
 }
 

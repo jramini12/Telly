@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { ControllerView, Game, Rank, Rng } from "./game.ts";
+import { bingo } from "./games/bingo.ts";
 import { bluff } from "./games/bluff.ts";
+import { closest } from "./games/closest.ts";
 import { draw } from "./games/draw.ts";
 import { esmFamil } from "./games/esmfamil.ts";
 import { hokm } from "./games/hokm.ts";
@@ -10,15 +12,18 @@ import { ludo } from "./games/ludo.ts";
 import { mafia } from "./games/mafia.ts";
 import { meter } from "./games/meter.ts";
 import { never } from "./games/never.ts";
+import { pantomime } from "./games/pantomime.ts";
 import { property } from "./games/property.ts";
 import { songs, trivia } from "./games/quiz.ts";
+import { rather } from "./games/rather.ts";
 import { snakes } from "./games/snakes.ts";
+import { who } from "./games/who.ts";
 import { addInk, type Ink, type Line } from "./ink.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAMES: Game<any>[] = [
   snakes, ludo, property, hokm,
-  songs, esmFamil, mafia, imposter, draw, bluff, meter, trivia, likely, never,
+  bingo, songs, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, trivia, closest, meter, likely, never,
 ];
 export const MAX_PLAYERS = 10;
 export const COLOURS = [
@@ -83,6 +88,8 @@ export type TvView = Timer & {
   phase: Phase;
   players: (Face & { connected: boolean; isHost: boolean })[];
   chosen: GameInfo;
+  /** Everything there is to play, while nobody is playing. */
+  games: GameInfo[] | null;
   gameId: string | null;
   game: unknown;
   /** Everyone the game is waiting for. */
@@ -210,7 +217,7 @@ export class Room {
       return true;
     }
     if (/^(pick|mode|start):|^lobby$/.test(action)) return this.host?.seat === seat && this.manage(action);
-    if (this.phase !== "playing" || this.busy || step !== this.step) return false;
+    if (this.phase !== "playing" || this.busy || (step !== this.step && !this.game!.anytime)) return false;
     const text = value.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 40);
     const next = this.game!.act(this.state, seat, action, this.rng, text);
     if (next === null) return false;
@@ -218,6 +225,11 @@ export class Room {
     this.advance();
     this.onChange();
     return true;
+  }
+
+  /** Someone clicked a game on the TV itself. */
+  pick(id: string): boolean {
+    return this.manage(`pick:${id}`);
   }
 
   /** What the host can do: choose a game, start it, or go back to the list. */
@@ -367,6 +379,7 @@ export class Room {
       phase: this.phase,
       players: this.players.map((p) => ({ ...face(p), connected: p.connected, isHost: this.host?.seat === p.seat })),
       chosen: this.info(GAMES.find((g) => g.id === this.chosen)!),
+      games: this.phase === "lobby" ? GAMES.map(this.info) : null,
       gameId: this.game?.id ?? null,
       game: this.game ? this.game.tv(this.state) : null,
       waiting: this.phase === "playing" ? this.game!.turn(this.state) : [],

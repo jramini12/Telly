@@ -8,6 +8,16 @@ export async function unlockSound(): Promise<boolean> {
 }
 export function muteSound() {
   void ctx?.suspend();
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+}
+
+/** Says it out loud with the computer's own voice. */
+export function say(text: string) {
+  if (!ready() || typeof speechSynthesis === "undefined") return;
+  speechSynthesis.cancel();
+  const words = new SpeechSynthesisUtterance(text);
+  words.lang = "en-GB";
+  speechSynthesis.speak(words);
 }
 
 function note(at: number, from: number, to: number, length: number, type: OscillatorType = "triangle", volume = 0.16) {

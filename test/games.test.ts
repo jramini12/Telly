@@ -5,7 +5,13 @@ import { FACTS } from "../server/data/bluff.ts";
 import { CATEGORIES } from "../server/data/imposter.ts";
 import { SONGS } from "../server/data/songs.ts";
 import { QUESTIONS } from "../server/data/trivia.ts";
+import { bingo, makeCard, toGo } from "../server/games/bingo.ts";
 import { bluff } from "../server/games/bluff.ts";
+import { closest, readNumber } from "../server/games/closest.ts";
+import { pantomime } from "../server/games/pantomime.ts";
+import { rather } from "../server/games/rather.ts";
+import { who } from "../server/games/who.ts";
+import { CALLS } from "../server/data/bingo.ts";
 import { draw } from "../server/games/draw.ts";
 import { esmFamil, same } from "../server/games/esmfamil.ts";
 import { hokm, playable, winnerOf } from "../server/games/hokm.ts";
@@ -185,4 +191,70 @@ test("the questions are sound", () => {
   for (const f of FACTS) { assert.ok(f[0].includes("____"), f[0]); assert.equal(f.length, 5, f[0]); }
   for (const c of CATEGORIES) assert.equal(new Set(c.words).size, 12, c.name);
   assert.equal(new Set(SONGS.map((s) => `${s.title}${s.artist}`)).size, SONGS.length);
+});
+
+test("bingo: cards, lines and claims", () => {
+  for (let i = 0; i < 100; i++) {
+    const c = makeCard(rng);
+    assert.equal(new Set(c).size, 25);
+    assert.equal(c[12], 0);
+    c.forEach((n, k) => n && assert.equal(Math.floor((n - 1) / 15), k % 5));
+  }
+  const line = { name: "", lines: 1, points: 100 };
+  assert.equal(toGo([], line), 4);
+  assert.equal(toGo([0, 1, 2, 3, 4], line), 0);
+  assert.equal(toGo([0, 1, 2, 3, 4], { ...line, lines: 2 }), 3);
+  assert.equal(toGo([0, 1, 2, 3, 4], { ...line, lines: 12 }), 19);
+  assert.equal(CALLS.length, 75);
+
+  let s = bingo.create([0, 1], setup("full"));
+  const uncalled = s.cards[0]!.findIndex((n) => n && n !== s.order[0]);
+  assert.equal(bingo.act(s, 0, `m${uncalled}`, rng, ""), null, "a number nobody has called can't be marked");
+  s = bingo.act(s, 0, "bingo", rng, "")!;
+  assert.equal(s.step, "call", "a false shout wins nothing");
+  s = { ...s, n: 75 };
+  for (const x of [0, 1]) for (const i of [0, 1, 2, 3, 4]) s = bingo.act(s, x, `m${i}`, rng, "")!;
+  s = bingo.act(s, 0, "bingo", rng, "")!;
+  s = bingo.act(s, 1, "bingo", rng, "")!;
+  assert.deepEqual(s.score, { 0: 100, 1: 100 }, "both can shout for the same line");
+  assert.equal(bingo.act(s, 0, "bingo", rng, ""), null);
+});
+
+test("bingo: a tap just after the next number still counts, and the next number stays secret", () => {
+  const s = bingo.create([0, 1], setup());
+  assert.equal((bingo.tv(s) as { called: number[] }).called.length, 1);
+  assert.equal(bingo.anytime, true);
+});
+
+test("closest: reads numbers and pays the nearest", () => {
+  assert.equal(readNumber("1,200"), 1200);
+  assert.equal(readNumber("۱۲۰۰"), 1200);
+  assert.equal(readNumber("lots"), null);
+  let s = closest.create([0, 1, 2, 3], setup());
+  const answer = s.qs[0]![1];
+  [answer, answer + 5, answer - 5, answer + 9].forEach((n, x) => { s = closest.act(s, x, "number", rng, String(n))!; });
+  assert.deepEqual(s.score, { 0: 300, 1: 100, 2: 100, 3: 0 });
+});
+
+test("pantomime: a double tap scores once", () => {
+  let s = pantomime.create([0, 1, 2], setup("act"));
+  s = pantomime.act(s, 0, "go", rng, "")!;
+  s = pantomime.act(s, 0, "w0-1", rng, "")!;
+  assert.equal(pantomime.act(s, 0, "w0-1", rng, ""), null);
+  assert.deepEqual(s.score, { 0: 100, 1: 100, 2: 0 });
+});
+
+test("the new games keep their secrets off the TV", () => {
+  for (let i = 0; i < 30; i++) {
+    const p = pantomime.act(pantomime.create([0, 1, 2], setup("act")), 0, "go", rng, "")!;
+    for (const shown of [pantomime.tv(p), pantomime.view(p, 1, name)]) assert.ok(!JSON.stringify(shown).includes(p.words[0]!));
+    let w = who.create([0, 1, 2], setup());
+    for (const x of [0, 1, 2]) w = who.act(w, x, "say", rng, `answer ${x}`)!;
+    assert.equal(w.step, "guess");
+    assert.equal((who.tv(w) as { author: unknown }).author, null);
+    const r = rather.create([0, 1, 2], setup());
+    const picked = rather.act(r, r.order[0]!, "o1", rng, "")!;
+    assert.deepEqual((rather.tv(picked) as { answer: unknown; picks: unknown }).picks, {});
+    assert.equal((closest.tv(closest.create([0, 1], setup())) as { answer: unknown }).answer, null);
+  }
 });

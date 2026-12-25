@@ -6,7 +6,7 @@ import { PROPERTY_TIMING, type PropertyState } from "../../../server/games/prope
 import { TIMING, type SnakesState } from "../../../server/games/snakes.ts";
 import { addInk, type Line } from "../../../server/ink.ts";
 import type { ServerMessage } from "../../../server/protocol.ts";
-import type { TvView } from "../../../server/room.ts";
+import type { GameInfo, TvView } from "../../../server/room.ts";
 import { Avatar } from "@/components/Avatar";
 import { Name } from "@/components/Name";
 import { Guard } from "@/components/three/Guard";
@@ -25,9 +25,6 @@ const BOARDS: Record<string, { Scene: (p: GameProps) => ReactNode; Rail: (p: Gam
   snakes: { Scene: SnakesBoard, Rail: SnakesRail }, ludo: { Scene: LudoScene, Rail: LudoRail },
   property: { Scene: PropertyScene, Rail: PropertyRail }, hokm: { Scene: HokmScene, Rail: HokmRail },
 };
-/** Boards that look right before anyone has started. */
-const EMPTY_OK = ["snakes", "ludo", "property"];
-
 type Ready = Extract<ServerMessage, { t: "tv-ready" }>;
 const SAVED = "telly-tv";
 
@@ -48,8 +45,8 @@ function playFor(view: TvView, before: TvView | null) {
       const k = m.event?.kind;
       playMove({ dice: m.dice ? PROPERTY_TIMING.dice : 0, hops: m.steps, hop: PROPERTY_TIMING.hop, end: k === "rent" || k === "battery" ? "bad" : k ? "good" : null });
     }
-  } else if (isParty(view.gameId) && view.gameId !== "songs" && view.step !== before?.step) {
-    playStep(["reveal", "tally", "verdict", "dawn"].includes((view.game as { step: string }).step) ? "reveal" : "ask");
+  } else if (isParty(view.gameId) && view.gameId !== "songs" && view.step !== before?.step && !(view.gameId === "bingo" && (view.game as { step: string }).step === "call")) {
+    playStep(["reveal", "tally", "verdict", "dawn", "won"].includes((view.game as { step: string }).step) ? "reveal" : "ask");
   }
 }
 
@@ -61,7 +58,7 @@ export default function Tv() {
   const lines = useRef<Line[]>([]);
   const [inkN, setInkN] = useState(0);
 
-  const { online } = useSocket(
+  const { online, send } = useSocket(
     () => {
       const saved = JSON.parse(sessionStorage.getItem(SAVED) ?? "null") as { pin: string; key: string } | null;
       return { t: "tv", ...(saved ?? {}) };
@@ -98,7 +95,7 @@ export default function Tv() {
   const props = { view, still, sound };
   const id = view.phase === "lobby" ? view.chosen.id : view.gameId!;
   const party = view.phase !== "lobby" && isParty(id);
-  const board = view.phase === "lobby" && !EMPTY_OK.includes(id) ? undefined : BOARDS[id];
+  const board = view.phase === "lobby" ? undefined : BOARDS[id];
 
   return (
     <MotionConfig reducedMotion="user">
@@ -112,7 +109,7 @@ export default function Tv() {
                   <board.Scene {...props} />
                 </Guard>
               </div>
-            ) : <HowTo view={view} />}
+            ) : view.games && <Games games={view.games} chosen={view.chosen} pick={(game) => send({ t: "pick", id: game })} />}
             <aside className="absolute inset-y-0 right-0 flex w-[31vw] flex-col justify-center py-[4vmin] pr-[4vmin] portrait:inset-x-0 portrait:top-auto portrait:h-[42dvh] portrait:w-auto portrait:px-[4vmin]">
               {view.phase === "lobby" && <Lobby view={view} ready={ready} />}
               {view.phase === "playing" && board && <><h1 className="sr-only">{view.chosen.name}</h1><board.Rail {...props} /></>}
@@ -141,7 +138,6 @@ function Lobby({ view, ready }: { view: TvView; ready: Ready }) {
   const host = view.players.find((p) => p.isHost);
   return (
     <>
-      {EMPTY_OK.includes(view.chosen.id) && <><h1 className="display text-[6.6vmin]">{view.chosen.name}</h1><p className="mt-[1vmin] text-[2.6vmin] font-medium leading-tight">{view.chosen.blurb}</p></>}
       {ready.address.startsWith("localhost") && <p role="alert" className="mt-[2vmin] rounded-[2vmin] bg-sun p-[1.6vmin] text-[2.6vmin] font-bold text-ink">This computer isn&apos;t on your home Wi-Fi, so phones can&apos;t join. Connect it, then reload this page.</p>}
       <div className="mt-[2.6vmin] flex items-center gap-[2.6vmin]">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG from our own server */}
@@ -176,28 +172,43 @@ function Lobby({ view, ready }: { view: TvView; ready: Ready }) {
       </ul>
       {host && (
         <p className="mt-[2.4vmin] text-[2.6vmin]" aria-live="polite">
-          {view.chosen.note ?? <><Name>{host.name}</Name> picks and starts the game from their phone</>}
+          {view.chosen.note ? `${view.chosen.name}: ${view.chosen.note.toLowerCase()}` : <><Name>{host.name}</Name> starts {view.chosen.name} from their phone</>}
         </p>
       )}
     </>
   );
 }
 
-/** What a game is about, for games with nothing to show until they start. */
-function HowTo({ view }: { view: TvView }) {
-  const { name, blurb, how } = view.chosen;
+const GROUPS = [["party", "Party games"], ["board", "Board and card games"]] as const;
+
+/** Every game there is. The host picks on their phone, or anyone can click one here. */
+function Games({ games, chosen, pick }: { games: GameInfo[]; chosen: GameInfo; pick: (id: string) => void }) {
   return (
-    <motion.section key={name} initial={{ x: -40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={spring} className="absolute inset-y-0 left-[6vmin] flex w-[56vw] flex-col justify-center portrait:bottom-[45dvh] portrait:w-auto">
-      <h1 className="display text-balance text-[13vmin] !leading-[0.95]">{name}</h1>
-      <p className="mt-[3vmin] text-[4.4vmin] font-bold leading-tight">{blurb}</p>
-      <ol className="mt-[4vmin] flex flex-col gap-[1.8vmin]">
-        {how.map((line, i) => (
-          <li key={line} className="flex items-center gap-[2.4vmin] text-[3.4vmin] font-medium leading-tight">
-            <span className="display grid size-[6.4vmin] shrink-0 place-items-center rounded-full border-[0.45vmin] border-ink bg-sun text-[3.6vmin] text-ink">{i + 1}</span>{line}
-          </li>
-        ))}
-      </ol>
-    </motion.section>
+    <section className="absolute inset-y-0 left-[4vmin] flex w-[63vw] flex-col justify-center gap-[1.8vmin] pb-[7vmin] pt-[3vmin] portrait:bottom-[43dvh] portrait:w-auto portrait:right-[4vmin]">
+      <h1 className="display text-[6.4vmin]">Pick a game</h1>
+      {GROUPS.map(([group, title]) => (
+        <div key={group}>
+          <h2 className="mb-[0.9vmin] text-[2.6vmin] font-bold">{title}</h2>
+          <ul className="grid grid-cols-4 gap-[1.2vmin]">
+            {games.filter((g) => g.group === group).map((g) => (
+              <li key={g.id}>
+                <button
+                  aria-pressed={g.id === chosen.id} onClick={() => pick(g.id)}
+                  className={`flex h-[9.8vmin] w-full flex-col justify-center rounded-[1.8vmin] border-[0.45vmin] border-ink px-[1.6vmin] text-left ${g.id === chosen.id ? "bg-sun text-ink shadow-[0_0.7vmin_0_var(--ink)]" : "bg-plum"}`}
+                >
+                  <span className="text-[2.7vmin] font-bold leading-[1.1]">{g.name}</span>
+                  <span className="text-[2.4vmin] font-medium leading-tight tabular-nums">{g.min === g.max ? `${g.min} players` : `${g.min} to ${g.max}`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <div className="min-h-[12vmin] text-[2.6vmin] leading-snug" aria-live="polite">
+        <p className="text-[3vmin] font-bold">{chosen.blurb}</p>
+        <p>{chosen.how.join(". ").replace(/([?!])\. /g, "$1 ")}.</p>
+      </div>
+    </section>
   );
 }
 

@@ -6,11 +6,14 @@ export type ClientMessage =
   | { t: "join"; pin: string; name: string }
   | { t: "rejoin"; pin: string; token: string }
   | { t: "act"; id: string; value?: string; step?: number }
+  | { t: "pick"; id: string }
   | { t: "ink"; ink: Ink };
 
 export type ErrorCode = "no-room" | "full" | "name" | "name-taken" | "slow-down" | "gone";
 
 export type ServerMessage =
+  /** Which version the server is running, so a page left open can catch up. */
+  | { t: "hello"; build: string }
   | { t: "tv-ready"; pin: string; key: string; joinUrl: string; address: string }
   | { t: "tv"; view: TvView }
   | { t: "ink"; ink: Ink }

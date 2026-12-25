@@ -27,13 +27,15 @@ export type ControllerView = {
   /** A secret for this player only. Hidden until they hold it. */
   card?: { title: string; text: string };
   /** A box to type in. Sent as the value of action `id`. */
-  input?: { id: string; label: string; button: string; max: number };
+  input?: { id: string; label: string; button: string; max: number; /** Brings up the number keys. */ numeric?: boolean };
   /** Shows the drawing pad. */
   draw?: boolean;
   /** A scale from 0 to 100. With a target it only shows it; without, the player sets it with action "dial". */
   dial?: { left: string; right: string; target: number | null };
   /** Several boxes at once. Each is sent as it's typed, as action "f:<key>". */
   form?: { letter: string; rtl: boolean; fields: { key: string; label: string; value: string }[] };
+  /** A bingo card, five squares to a row. 0 is the free square. Tapping one sends "m<index>". */
+  grid?: { n: number; on: boolean }[];
   /** Playing cards in this player's hand. Playing one sends "c<id>". */
   cards?: { id: string; enabled: boolean }[];
 };
@@ -54,6 +56,8 @@ export type Game<S> = {
   min: number;
   max: number;
   modes?: { id: string; label: string }[];
+  /** Taps count even if the step has just changed. For games that never wait for anyone. */
+  anytime?: boolean;
   create(seats: number[], setup: Setup): S;
   /** Whether this seat is part of the game (someone can join while one is running). */
   has(state: S, seat: number): boolean;

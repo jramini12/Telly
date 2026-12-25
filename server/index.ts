@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import next from "next";
@@ -96,6 +97,7 @@ function parse(data: unknown): ClientMessage | null {
     if (m.t === "tv") return m as ClientMessage;
     if (m.t === "join" && str("pin") && str("name")) return m as ClientMessage;
     if (m.t === "rejoin" && str("pin") && str("token")) return m as ClientMessage;
+    if (m.t === "pick" && str("id")) return m as ClientMessage;
     if (m.t === "act" && str("id")) {
       return { t: "act", id: String(m.id), value: str("value") ? String(m.value) : "", ...(typeof m.step === "number" ? { step: m.step } : {}) };
     }
@@ -119,6 +121,7 @@ function onSocket(ws: WebSocket) {
     ws.ping();
   }, 8000);
   ws.on("pong", () => (alive = true));
+  send(ws, { t: "hello", build });
 
   const sit = (room: Open, player: { seat: number; token: string }) => {
     open = room;
@@ -137,6 +140,10 @@ function onSocket(ws: WebSocket) {
     if (!msg) return;
     if (msg.t === "act") {
       if (open && seat !== null) open.room.act(seat, msg.id, msg.value, msg.step);
+      return;
+    }
+    if (msg.t === "pick") {
+      if (open?.tvs.has(ws)) open.room.pick(msg.id);
       return;
     }
     if (msg.t === "ink") {
@@ -227,6 +234,7 @@ const app = next({ dev, port, httpServer: server });
 await app.prepare();
 const handle = app.getRequestHandler();
 const nextUpgrade = app.getUpgradeHandler();
+const build = dev ? "dev" : await readFile(".next/BUILD_ID", "utf8");
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
 server.on("request", (req, res) => {
