@@ -5,27 +5,34 @@ import { bluff } from "./games/bluff.ts";
 import { closest } from "./games/closest.ts";
 import { draw } from "./games/draw.ts";
 import { esmFamil } from "./games/esmfamil.ts";
+import { floor } from "./games/floor.ts";
 import { hokm } from "./games/hokm.ts";
 import { imposter } from "./games/imposter.ts";
 import { kart } from "./games/kart.ts";
+import { knockoff } from "./games/knockoff.ts";
 import { likely } from "./games/likely.ts";
 import { ludo } from "./games/ludo.ts";
 import { mafia } from "./games/mafia.ts";
 import { meter } from "./games/meter.ts";
 import { never } from "./games/never.ts";
 import { pantomime } from "./games/pantomime.ts";
+import { potato } from "./games/potato.ts";
 import { property } from "./games/property.ts";
-import { christmas, emoji, flags, food, iran, logos, screen, songs, trivia, trueFalse } from "./games/quiz.ts";
+import { christmas, emoji, flags, food, iran, logos, screen, songs, themes, trivia, trueFalse } from "./games/quiz.ts";
 import { rather } from "./games/rather.ts";
+import { redlight } from "./games/redlight.ts";
 import { snakes } from "./games/snakes.ts";
+import { trails } from "./games/trails.ts";
+import { tug } from "./games/tug.ts";
 import { who } from "./games/who.ts";
 import { addInk, type Ink, type Line } from "./ink.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAMES: Game<any>[] = [
   snakes, ludo, property, hokm,
-  kart, bingo, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, closest, meter, likely, never,
-  trivia, logos, flags, emoji, trueFalse, screen, food, iran, christmas, songs,
+  kart, trails, knockoff, floor, redlight,
+  potato, tug, bingo, esmFamil, mafia, imposter, pantomime, draw, bluff, who, rather, closest, meter, likely, never,
+  trivia, logos, flags, emoji, trueFalse, screen, food, iran, christmas, songs, themes,
 ];
 export const MAX_PLAYERS = 10;
 export const COLOURS = [
@@ -192,6 +199,7 @@ export class Room {
     if (!player || !player.connected) return;
     player.connected = false;
     this.steer(seat, 0);
+    this.stick(seat, 0, 0);
     // A locked phone keeps its seat for a while; a game in progress keeps it until the end.
     this.graceTimers.set(seat, this.clock.after(LOBBY_GRACE_MS, () => {
       this.graceTimers.delete(seat);
@@ -268,6 +276,14 @@ export class Room {
     if (this.phase === "playing" && this.game?.live && this.game.has(this.state, seat)) this.state = this.game.live.steer(this.state, seat, way);
   }
 
+  /** Where a phone's thumb is. Never further than 1 from the middle. */
+  stick(seat: number, x: number, y: number): void {
+    const live = this.phase === "playing" ? this.game?.live : undefined;
+    if (!live?.stick || !this.game!.has(this.state, seat)) return;
+    const far = Math.max(1, Math.hypot(x, y));
+    this.state = live.stick(this.state, seat, x / far, y / far);
+  }
+
   /** Where everything is right now, for a TV that has just opened. */
   frame(): unknown {
     return this.game?.live?.frame(this.state) ?? null;
@@ -282,7 +298,8 @@ export class Room {
       // A Mac that stalls for a moment shouldn't throw everyone into the wall.
       this.state = live.tick(this.state, Math.min(now - last, 120) / 1000, this.rng);
       this.onFrame(live.frame(this.state));
-      if (this.game!.done(this.state)) this.finish();
+      // A round can end by itself, which starts a new countdown.
+      if (this.game!.done(this.state) || this.game!.clock(this.state).id !== this.stepId) this.advance();
       if (this.phase === "over" || live.mark(this.state) !== mark) this.onChange();
       if (this.phase === "playing") this.run(now);
     });
@@ -436,7 +453,7 @@ export class Room {
     const timer = this.timer();
     return {
       ...view, ...face(me), ...timer, isHost, phase: this.phase,
-      msLeft: view.tone === "you" && !view.steer ? timer.msLeft : null,
+      msLeft: view.tone === "you" && !view.untimed ? timer.msLeft : null,
       picker: isHost && this.phase === "lobby" ? { games: GAMES.map(this.info), chosen: this.chosen, mode: this.mode } : null,
       faces: this.players.filter((p) => view.buttons.some((b) => b.seat === p.seat)).map(face),
     };

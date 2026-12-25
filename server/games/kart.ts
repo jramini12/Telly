@@ -126,7 +126,7 @@ const ORDINALS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th",
 const USE: Record<Item, string> = { turbo: "Turbo!", peel: "Drop a banana", rocket: "Fire the rocket" };
 
 export const kart: Game<State> = {
-  id: "kart", name: "Kart Race", group: "party",
+  id: "kart", name: "Kart Race", group: "action",
   blurb: "Everyone races at once. Steer with your phone",
   how: ["Hold left or right to steer", "Drive through boxes to pick things up"],
   min: 2, max: 10,
@@ -178,7 +178,7 @@ export const kart: Game<State> = {
     const place = ORDINALS[s.order.indexOf(seat)]!;
     if (k.time !== null) return { ...waitView(`You came ${place}!`, clockTime(k.time)), tone: place === "1st" ? "win" : "wait" };
     return {
-      headline: s.step === "ready" ? "Get ready" : k.spin > 0 ? "Spinning!" : place, tone: "you", steer: true,
+      headline: s.step === "ready" ? "Get ready" : k.spin > 0 ? "Spinning!" : place, tone: "you", steer: true, untimed: true,
       detail: s.step === "ready" ? "Hold a side to steer" : `Lap ${lap(s, k)} of ${s.laps}`,
       buttons: [{ id: "item", label: k.item ? USE[k.item] : "Nothing yet", kind: "primary", enabled: k.item !== null && s.step === "race" }],
     };

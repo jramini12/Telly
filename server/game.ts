@@ -40,6 +40,12 @@ export type ControllerView = {
   cards?: { id: string; enabled: boolean }[];
   /** Two big pads to hold, for steering. */
   steer?: boolean;
+  /** A pad to drag a thumb around, for moving any way you like. */
+  stick?: boolean;
+  /** One big button to hold or tap. `on` is whether pressing it helps right now. */
+  hold?: { label: string; on: boolean };
+  /** Leaves out the countdown bar. */
+  untimed?: boolean;
 };
 
 /** Players who tie share a place. */
@@ -50,7 +56,7 @@ export type Setup = { rng: Rng; mode?: string; /** Questions already used in thi
 export type Game<S> = {
   id: string;
   name: string;
-  group: "party" | "quiz" | "board";
+  group: "action" | "party" | "quiz" | "board";
   /** One line for the picker. */
   blurb: string;
   /** How to play, shown on the TV before it starts. */
@@ -83,7 +89,10 @@ export type Game<S> = {
   /** For a game that never stops moving. The room runs it twenty times a second. */
   live?: {
     tick(state: S, seconds: number, rng: Rng): S;
+    /** Left is 1, right is -1. The hold button sends 1. */
     steer(state: S, seat: number, way: -1 | 0 | 1): S;
+    /** Where the thumb is, from -1 to 1 each way. Down is positive. */
+    stick?(state: S, seat: number, across: number, down: number): S;
     /** When this changes, every screen gets a full update. */
     mark(state: S): string;
     /** Where everything is, for the TV only. Keep it small. */

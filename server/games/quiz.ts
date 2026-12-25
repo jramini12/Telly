@@ -4,6 +4,7 @@ import { LOGOS } from "../data/logos.ts";
 import { CHRISTMAS, EMOJI, FLAGS, FOOD, IRAN, SCREEN, TRUE_FALSE } from "../data/quizzes.ts";
 import { QUESTIONS } from "../data/trivia.ts";
 import { SONGS } from "../data/songs.ts";
+import { THEMES } from "../data/themes.ts";
 import { award, fresh, noPoints, rankPoints, shuffle, without, type Points } from "./party.ts";
 
 /** A logo is an address on our own server that doesn't say whose it is. Flags and emoji are text. */
@@ -73,7 +74,7 @@ function quiz(about: Pick<Game<State>, "id" | "name" | "group" | "blurb" | "how"
       };
     },
     view(s, seat) {
-      const { options, right, clip } = s.questions[s.i]!;
+      const { q, options, right, clip } = s.questions[s.i]!;
       const mine = s.picks.find((p) => p.seat === seat);
       if (s.step === "reveal") {
         if (mine?.option === right) return { ...waitView("Correct!", `${s.gain[seat]} points`), tone: "win" };
@@ -81,7 +82,7 @@ function quiz(about: Pick<Game<State>, "id" | "name" | "group" | "blurb" | "how"
       }
       if (mine) return waitView("Answer in", options[mine.option]);
       return {
-        headline: clip ? "What's this song?" : "Pick an answer", detail: "", tone: "you",
+        headline: clip ? q : "Pick an answer", detail: "", tone: "you",
         buttons: options.map((label, i) => ({ id: `a${i}`, label, kind: "choice", enabled: true })),
       };
     },
@@ -152,7 +153,7 @@ export const christmas = topic("christmas", "Christmas Quiz", "Films, songs and 
 export const songs = quiz(
   {
     id: "songs", name: "Guess the Song", group: "quiz", blurb: "Name the song before everyone else",
-    how: ["Turn the sound on, on the TV", "A clip plays and four songs come up on your phone", "Quicker right answers score more"],
+    how: ["A clip plays and four songs come up on your phone", "Quicker right answers score more"],
     modes: [{ id: "mix", label: "Mix" }, { id: "iranian", label: "Iranian" }, { id: "party", label: "Party hits" }],
   },
   28_000,
@@ -164,5 +165,23 @@ export const songs = quiz(
       const options = shuffle([song, ...wrong].map(label), rng);
       return { q: "What's this song?", options, right: options.indexOf(label(song)), clip: song.url };
     });
+  },
+);
+
+/** Music from films and shows. "Both" plays the Iranian ones first. */
+export const themes = quiz(
+  {
+    id: "themes", name: "Guess the Show", group: "quiz", blurb: "Hear the music, name the film or TV show",
+    how: ["A theme tune plays on the TV", "Tap where it's from on your phone", "Quicker right answers score more"],
+    modes: [{ id: "iranian", label: "Iranian" }, { id: "english", label: "English" }, { id: "both", label: "Both" }],
+  },
+  28_000,
+  (setup) => {
+    const some = (set: string, count: number) => {
+      const list = THEMES.filter((t) => t.set === set);
+      return fresh(list, count, (t) => t.url, setup.seen, setup.rng).map((t) =>
+        build("What's this from?", t.title, others(list, (x) => x.title, t.title, setup), setup, { clip: t.url, fact: t.note }));
+    };
+    return setup.mode === "both" ? [...some("iranian", 5), ...some("english", 5)] : some(setup.mode ?? "iranian", COUNT);
   },
 );

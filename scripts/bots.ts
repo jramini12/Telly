@@ -20,6 +20,20 @@ for (let i = 0; i < Number(count); i++) {
     if (v.input) act(v.input.id, v.input.numeric ? String(Math.floor(Math.random() * 2000)) : v.input.id === "lie" || v.input.id === "say" ? LIES[i]! : any(["cat", "house", "snowman", "a big dog"]));
     if (v.dial?.target === null) act("dial", String(Math.floor(Math.random() * 101)));
     if (v.draw) for (let k = 0; k < 6; k++) ws.send(JSON.stringify({ t: "ink", ink: { op: "line", c: k, w: k % 2, p: Array.from({ length: 60 }, (_, j) => Math.round(500 + (120 + k * 55) * (j % 2 ? Math.sin(j / 9) : Math.cos((j + 1) / 9)))) } }));
+    if (v.stick) {
+      const a = Math.random() * Math.PI * 2;
+      ws.send(JSON.stringify({ t: "stick", x: Math.cos(a) * 0.7, y: Math.sin(a) * 0.7 }));
+      if (v.buttons[0]?.enabled && Math.random() < 0.3) act(v.buttons[0].id);
+      timer = setTimeout(play, 350);
+      return;
+    }
+    if (v.hold) {
+      const tap = v.headline === "Pull!";
+      ws.send(JSON.stringify({ t: "steer", way: v.hold.on ? 1 : 0 }));
+      if (tap) setTimeout(() => ws.send(JSON.stringify({ t: "steer", way: 0 })), 60);
+      timer = setTimeout(play, tap ? 130 + Math.random() * 120 : 200 + Math.random() * 500);
+      return;
+    }
     if (v.steer) {
       ws.send(JSON.stringify({ t: "steer", way: any([-1, 0, 0, 1, 1]) }));
       if (v.buttons[0]?.enabled && Math.random() < 0.2) act("item");
@@ -41,7 +55,7 @@ for (let i = 0; i < Number(count); i++) {
     if (m.t !== "phone") return;
     const fresh = !view || view.step !== m.view.step || view.buttons.length !== m.view.buttons.length || view.tone !== m.view.tone;
     view = m.view as PhoneView;
-    if (!fresh || (view.steer && timer)) return;
+    if (!fresh || ((view.steer || view.stick || view.hold) && timer)) return;
     clearTimeout(timer);
     timer = setTimeout(play, 900 + Math.random() * 1200);
   });

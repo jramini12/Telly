@@ -138,6 +138,90 @@ export function Steering({ steer }: { steer: (way: -1 | 0 | 1) => void }) {
   return <div className="grid h-full grid-cols-2 gap-4 pb-1.5">{pad("left")}{pad("right")}</div>;
 }
 
+/** Says the same thing again while it's held, in case the phone dropped off the Wi-Fi for a moment. */
+function useRepeat(on: boolean, say: () => void, ms: number) {
+  const again = useEffectEvent(say);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => again(), ms);
+    return () => clearInterval(timer);
+  }, [on, ms]);
+}
+
+const REACH = 56;
+const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+/** Drag anywhere in the box. Where the thumb lands is the middle. */
+export function Stick({ move }: { move: (x: number, y: number) => void }) {
+  const from = useRef<[number, number] | null>(null);
+  const keys = useRef(new Set<string>());
+  const sent = useRef(0);
+  const [at, setAt] = useState<{ base: [number, number]; x: number; y: number } | null>(null);
+  const go = (base: [number, number], x: number, y: number, now = false) => {
+    setAt({ base, x, y });
+    if (!now && performance.now() - sent.current < 45) return;
+    sent.current = performance.now();
+    move(x, y);
+  };
+  const stop = () => { from.current = null; keys.current.clear(); setAt(null); move(0, 0); };
+  useRepeat(at !== null, () => at && move(at.x, at.y), 120);
+  const spot = (e: React.PointerEvent): [number, number] => { const b = e.currentTarget.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  const press = (e: React.KeyboardEvent, down: boolean) => {
+    if (!KEYS[e.key]) return;
+    e.preventDefault();
+    if (down) keys.current.add(e.key); else keys.current.delete(e.key);
+    if (!keys.current.size) return stop();
+    const sum = [...keys.current].reduce<[number, number]>(([x, y], k) => [x + KEYS[k]![0], y + KEYS[k]![1]], [0, 0]);
+    const b = e.currentTarget.getBoundingClientRect();
+    go([b.width / 2, b.height / 2], sum[0], sum[1], true);
+  };
+  return (
+    <div
+      role="application" tabIndex={0} aria-label="Drag to move, or use the arrow keys"
+      className="relative h-full touch-none select-none overflow-hidden rounded-[28px] border-[3px] border-ink bg-paper [-webkit-touch-callout:none]"
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = spot(e); go(from.current, 0, 0, true); }}
+      onPointerMove={(e) => {
+        if (!from.current) return;
+        const [x, y] = spot(e);
+        const [dx, dy] = [(x - from.current[0]) / REACH, (y - from.current[1]) / REACH];
+        const far = Math.max(1, Math.hypot(dx, dy));
+        go(from.current, dx / far, dy / far);
+      }}
+      onPointerUp={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => press(e, true)} onKeyUp={(e) => press(e, false)} onBlur={() => at && stop()}
+    >
+      {at ? (
+        <div className="pointer-events-none absolute" style={{ left: at.base[0], top: at.base[1] }} aria-hidden>
+          <span className="absolute size-36 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-ink/40" />
+          <span className="absolute size-20 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-ink bg-sun" style={{ left: at.x * REACH, top: at.y * REACH }} />
+        </div>
+      ) : (
+        <div className="pointer-events-none grid h-full place-items-center" aria-hidden>
+          <span className="grid size-36 place-items-center rounded-full border-[3px] border-dashed border-ink/50 text-lg font-bold">Drag here</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One big button, for holding down or tapping fast. */
+export function HoldButton({ label, on, press }: { label: string; on: boolean; press: (down: boolean) => void }) {
+  const [down, setDown] = useState(false);
+  const set = (next: boolean) => { if (next !== down) { setDown(next); press(next); } };
+  useRepeat(down, () => press(true), 400);
+  return (
+    <button
+      aria-pressed={down}
+      className={`display grid h-full w-full touch-none select-none place-items-center rounded-[36px] border-[3px] border-ink text-[clamp(2rem,11vw,3.2rem)] text-ink [-webkit-touch-callout:none] ${down ? "translate-y-[6px]" : "shadow-[0_6px_0_var(--ink)]"} ${on ? "bg-sun" : "bg-paper"}`}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); set(true); }}
+      onPointerUp={() => set(false)} onPointerCancel={() => set(false)} onLostPointerCapture={() => set(false)}
+      onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") set(true); }} onKeyUp={() => set(false)} onBlur={() => set(false)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {label}
+    </button>
+  );
+}
+
 /** All the Esm Famil boxes. Each is sent shortly after typing stops, so nothing is lost when someone calls stop. */
 export function Boxes({ form, act }: { form: NonNullable<ControllerView["form"]>; act: Act }) {
   const [text, setText] = useState(() => Object.fromEntries(form.fields.map((f) => [f.key, f.value])));
@@ -204,7 +288,7 @@ export function BingoCard({ grid, act }: { grid: NonNullable<ControllerView["gri
   );
 }
 
-const GROUPS: [GameInfo["group"], string][] = [["party", "Party games"], ["quiz", "Quizzes"], ["board", "Board and card games"]];
+const GROUPS: [GameInfo["group"], string][] = [["action", "Fast games, everyone at once"], ["party", "Party games"], ["quiz", "Quizzes"], ["board", "Board and card games"]];
 
 /** The host's list of games. */
 export function Picker({ picker, act }: { picker: NonNullable<PhoneView["picker"]>; act: Act }) {

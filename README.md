@@ -5,6 +5,13 @@ Games where the TV shows the board and your phone is the controller.
 | Game | Players |
 | --- | --- |
 | Kart Race | 2 to 10 |
+| Trails | 2 to 10 |
+| Knock Off | 2 to 10 |
+| Falling Floor | 2 to 10 |
+| Red Light | 2 to 10 |
+| Hot Potato | 3 to 10 |
+| Tug of War | 2 to 10 |
+| Guess the Show | 2 to 10 |
 | Bingo | 2 to 10 |
 | Pantomime | 3 to 10 |
 | Who Said That? | 3 to 10 |

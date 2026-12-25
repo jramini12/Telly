@@ -8,7 +8,7 @@ import { HALF, LAP, place, road } from "../../../../server/games/track.ts";
 import { Medallion } from "@/components/three/Pawn";
 import { hex } from "@/lib/players";
 import { Places, playerOf, Shout, useBeat, type GameProps, type Player } from "../bits";
-import { playRace } from "../sound";
+import { playRace, useMusic } from "../sound";
 
 /** The last two updates from the server, so karts glide between them. */
 export type Frames = RefObject<{ a: KartFrame; b: KartFrame; at: number } | null>;
@@ -273,6 +273,7 @@ export function KartScene({ view, still, frames }: GameProps) {
   const ready = game.step === "ready";
   const count = useBeat(ready ? view.step : null, ready ? [600, 1600, 2600] : []);
   const gone = useBeat(ready || view.phase === "over" ? null : view.step, [1100]);
+  useMusic(!ready && view.phase === "playing");
   useEffect(() => { if (ready && count) playRace("beep"); }, [ready, count]);
   useEffect(() => { if (!ready && view.phase === "playing") playRace("go"); }, [ready, view.phase]);
   const live = frames as Frames;

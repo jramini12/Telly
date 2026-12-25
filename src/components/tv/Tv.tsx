@@ -1,6 +1,6 @@
 "use client";
-import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LUDO_TIMING, type LudoState } from "../../../server/games/ludo.ts";
 import { PROPERTY_TIMING, type PropertyState } from "../../../server/games/property.ts";
 import { TIMING, type SnakesState } from "../../../server/games/snakes.ts";
@@ -14,18 +14,22 @@ import { hex } from "@/lib/players";
 import { site } from "@/lib/site";
 import { useSocket } from "@/lib/useSocket";
 import { playerOf, spring, type GameProps, type Player } from "./bits";
+import { FloorScene, KnockoffScene, PotatoRail, PotatoScene, RedLightScene, RoundRail, TrailsScene, TugScene } from "./games/Action";
 import { HokmRail, HokmScene } from "./games/Hokm";
 import { KartRail, KartScene } from "./games/Kart";
 import { LudoRail, LudoScene } from "./games/Ludo";
 import { PropertyRail, PropertyScene } from "./games/Property";
 import { SnakesBoard, SnakesRail } from "./games/Snakes";
 import { isParty, Party } from "./Party";
-import { muteSound, playJoin, playMove, playStep, playWin, unlockSound } from "./sound";
+import { playJoin, playMove, playStep, playWin, setSound, startSound } from "./sound";
 
 const BOARDS: Record<string, { Scene: (p: GameProps) => ReactNode; Rail: (p: GameProps) => ReactNode }> = {
   snakes: { Scene: SnakesBoard, Rail: SnakesRail }, ludo: { Scene: LudoScene, Rail: LudoRail },
   property: { Scene: PropertyScene, Rail: PropertyRail }, hokm: { Scene: HokmScene, Rail: HokmRail },
-  kart: { Scene: KartScene, Rail: KartRail },
+  kart: { Scene: KartScene, Rail: KartRail }, trails: { Scene: TrailsScene, Rail: RoundRail },
+  knockoff: { Scene: KnockoffScene, Rail: RoundRail }, floor: { Scene: FloorScene, Rail: RoundRail },
+  redlight: { Scene: RedLightScene, Rail: RoundRail }, tug: { Scene: TugScene, Rail: RoundRail },
+  potato: { Scene: PotatoScene, Rail: PotatoRail },
 };
 type Ready = Extract<ServerMessage, { t: "tv-ready" }>;
 const SAVED = "telly-tv";
@@ -47,16 +51,18 @@ function playFor(view: TvView, before: TvView | null) {
       const k = m.event?.kind;
       playMove({ dice: m.dice ? PROPERTY_TIMING.dice : 0, hops: m.steps, hop: PROPERTY_TIMING.hop, end: k === "rent" || k === "battery" ? "bad" : k ? "good" : null });
     }
-  } else if (isParty(view.gameId) && view.gameId !== "songs" && view.step !== before?.step && !(view.gameId === "bingo" && (view.game as { step: string }).step === "call")) {
+  } else if (isParty(view.gameId) && view.gameId !== "songs" && view.gameId !== "themes" && view.step !== before?.step && !(view.gameId === "bingo" && (view.game as { step: string }).step === "call")) {
     playStep(["reveal", "tally", "verdict", "dawn", "won"].includes((view.game as { step: string }).step) ? "reveal" : "ask");
   }
 }
 
 export default function Tv() {
-  const still = useReducedMotion() ?? false;
+  // The TV is everyone's screen, so it moves unless someone here turns that off. Phones follow their own setting.
+  const [still, setStill] = useState(false);
   const [ready, setReady] = useState<Ready | null>(null);
   const [view, setView] = useState<TvView | null>(null);
-  const [sound, setSound] = useState(false);
+  const [sound, setPlaying] = useState(false);
+  useEffect(() => startSound(setPlaying), []);
   const lines = useRef<Line[]>([]);
   const [inkN, setInkN] = useState(0);
   const frames = useRef<{ a: unknown; b: unknown; at: number } | null>(null);
@@ -90,22 +96,15 @@ export default function Tv() {
       </main>
     );
   }
-  const toggleSound = async () => {
-    if (sound) {
-      muteSound();
-      setSound(false);
-    } else setSound(await unlockSound());
-  };
-
   const props = { view, still, sound, frames };
   const id = view.phase === "lobby" ? view.chosen.id : view.gameId!;
   const party = view.phase !== "lobby" && isParty(id);
   const board = view.phase === "lobby" ? undefined : BOARDS[id];
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={still ? "always" : "never"}>
       <main className="relative h-dvh overflow-hidden text-[2.6vmin]">
-        <div className={`rays absolute top-1/2 size-[220vmax] -translate-x-1/2 -translate-y-1/2 ${party ? "left-1/2" : "left-[34%]"}`} aria-hidden />
+        <div style={still ? { animation: "none" } : undefined} className={`rays absolute top-1/2 size-[220vmax] -translate-x-1/2 -translate-y-1/2 ${party ? "left-1/2" : "left-[34%]"}`} aria-hidden />
         {party ? <Party key={view.gameId} {...props} lines={lines} inkN={inkN} /> : (
           <>
             {board ? (
@@ -123,12 +122,10 @@ export default function Tv() {
           </>
         )}
 
-        <button
-          onClick={toggleSound}
-          className={`press absolute bg-paper px-[2.2vmin] ${party ? "right-[3vmin] top-[2.6vmin]" : board && id === "kart" ? "left-[3vmin] top-[2.6vmin]" : "bottom-[2.4vmin] left-[3vmin]"} py-[0.9vmin] text-[2.4vmin]`}
-        >
-          {sound ? "Turn sound off" : "Turn sound on"}
-        </button>
+        <div className={`absolute flex gap-[1.2vmin] ${party ? "right-[3vmin] top-[2.6vmin]" : board && id === "kart" ? "left-[3vmin] top-[2.6vmin]" : "bottom-[2.4vmin] left-[3vmin]"}`}>
+          <button data-sound onClick={() => setSound(!sound)} className="press bg-paper px-[2.2vmin] py-[0.9vmin] text-[2.4vmin]">{sound ? "Turn sound off" : "Turn sound on"}</button>
+          <button onClick={() => setStill(!still)} className="press bg-paper px-[2.2vmin] py-[0.9vmin] text-[2.4vmin]">{still ? "Turn animation on" : "Turn animation off"}</button>
+        </div>
         {!online && (
           <p role="status" className="absolute left-[34%] top-[3vmin] -translate-x-1/2 rounded-full bg-ink px-[3vmin] py-[1.4vmin] text-[2.6vmin] font-bold">
             Reconnecting to the game
@@ -184,34 +181,34 @@ function Lobby({ view, ready }: { view: TvView; ready: Ready }) {
   );
 }
 
-const GROUPS = [["party", "Party games"], ["quiz", "Quizzes"], ["board", "Board and card games"]] as const;
+const GROUPS = [["action", "Fast games, everyone at once"], ["party", "Party games"], ["quiz", "Quizzes"], ["board", "Board and card games"]] as const;
 
 /** Every game there is. The host picks on their phone, or anyone can click one here. */
 function Games({ games, chosen, pick }: { games: GameInfo[]; chosen: GameInfo; pick: (id: string) => void }) {
   return (
-    <section className="absolute inset-y-0 left-[4vmin] flex w-[63vw] flex-col justify-center gap-[1.2vmin] pb-[7vmin] pt-[2vmin] portrait:bottom-[43dvh] portrait:w-auto portrait:right-[4vmin]">
+    <section className="absolute inset-y-0 left-[4vmin] flex w-[63vw] flex-col justify-center gap-[1vmin] pb-[7vmin] pt-[2vmin] portrait:bottom-[43dvh] portrait:w-auto portrait:right-[4vmin]">
       <h1 className="display text-[5vmin]">Pick a game</h1>
       {GROUPS.map(([group, title]) => (
         <div key={group}>
-          <h2 className="mb-[0.9vmin] text-[2.6vmin] font-bold">{title}</h2>
-          <ul className="grid grid-cols-5 gap-[1vmin]">
+          <h2 className="mb-[0.6vmin] text-[2.6vmin] font-bold leading-tight">{title}</h2>
+          <ul className="grid grid-cols-6 gap-[1vmin]">
             {games.filter((g) => g.group === group).map((g) => (
               <li key={g.id}>
                 <button
                   aria-pressed={g.id === chosen.id} onClick={() => pick(g.id)}
-                  className={`flex h-[8.8vmin] w-full flex-col justify-center rounded-[1.8vmin] border-[0.45vmin] border-ink px-[1vmin] text-left ${g.id === chosen.id ? "bg-sun text-ink shadow-[0_0.7vmin_0_var(--ink)]" : "bg-plum"}`}
+                  className={`flex h-[6.8vmin] w-full flex-col justify-center rounded-[1.8vmin] border-[0.45vmin] border-ink px-[1vmin] text-left ${g.id === chosen.id ? "bg-sun text-ink shadow-[0_0.7vmin_0_var(--ink)]" : "bg-plum"}`}
                 >
                   <span className="text-[2.4vmin] font-bold leading-[1.1]">{g.name}</span>
-                  <span className="text-[2.4vmin] font-medium leading-tight tabular-nums">{g.min === g.max ? `${g.min} players` : `${g.min} to ${g.max}`}</span>
+                  {g.max < 10 && <span className="text-[2.4vmin] font-medium leading-tight tabular-nums">{g.min === g.max ? `${g.min} players` : `${g.min} to ${g.max}`}</span>}
                 </button>
               </li>
             ))}
           </ul>
         </div>
       ))}
-      <div className="min-h-[12vmin] text-[2.6vmin] leading-snug" aria-live="polite">
+      <div className="min-h-[9vmin] text-[2.6vmin] leading-snug" aria-live="polite">
         <p className="text-[3vmin] font-bold">{chosen.blurb}</p>
-        <p>{chosen.how.join(". ").replace(/([?!])\. /g, "$1 ")}.</p>
+        <p>{chosen.min === chosen.max ? chosen.min : `${chosen.min} to ${chosen.max}`} players. {chosen.how.join(". ").replace(/([?!])\. /g, "$1 ")}.</p>
       </div>
     </section>
   );

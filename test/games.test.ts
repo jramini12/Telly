@@ -16,7 +16,15 @@ import { draw } from "../server/games/draw.ts";
 import { esmFamil, same } from "../server/games/esmfamil.ts";
 import { hokm, playable, winnerOf } from "../server/games/hokm.ts";
 import { BOXES, kart, LEASH, type KartFrame, type KartTv } from "../server/games/kart.ts";
+import { themes } from "../server/games/quiz.ts";
 import { LAP, road } from "../server/games/track.ts";
+import { floor, tileAt } from "../server/games/floor.ts";
+import { knockoff } from "../server/games/knockoff.ts";
+import { potato } from "../server/games/potato.ts";
+import { redlight } from "../server/games/redlight.ts";
+import { trails } from "../server/games/trails.ts";
+import { tug } from "../server/games/tug.ts";
+import { THEMES } from "../server/data/themes.ts";
 import { imposter } from "../server/games/imposter.ts";
 import { choices, ludo, type LudoState } from "../server/games/ludo.ts";
 import { mafia } from "../server/games/mafia.ts";
@@ -375,4 +383,74 @@ test("karts: everyone stays on screen, and the race ends soon after the first on
   const ranks = kart.ranking(s);
   assert.deepEqual(ranks.map((r) => r.place), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.deepEqual((kart.tv(s) as KartTv).order, ranks.map((r) => r.seat));
+});
+
+const nine = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+test("trails: riding into a line or the edge puts you out, and the last one gets the most", () => {
+  let s = trails.expire(trails.create(nine, setup()), rng);
+  while (s.step === "play") s = trails.live!.tick(s, 0.05, rng);
+  assert.equal(s.step, "score");
+  const last = nine.find((x) => s.out[x] === undefined);
+  if (last !== undefined) assert.equal(s.p.gain[last], 8);
+  assert.ok(Math.max(...Object.values(s.p.gain)) <= 8);
+});
+
+test("knock off: leaving the ice puts you out, and a charge needs a rest", () => {
+  let s = knockoff.expire(knockoff.create([0, 1, 2], setup()), rng);
+  s = { ...s, x: { ...s.x, k: { ...s.x.k, 0: { ...s.x.k[0]!, x: 4.9, y: 0, rest: 0 } } } };
+  s = knockoff.live!.stick!(s, 0, 1, 0);
+  s = knockoff.act(s, 0, "charge", rng, "")!;
+  assert.equal(knockoff.act(s, 0, "charge", rng, ""), null);
+  for (let i = 0; i < 10; i++) s = knockoff.live!.tick(s, 0.05, rng);
+  assert.ok(s.out[0] !== undefined);
+  assert.equal(s.out[1], undefined);
+});
+
+test("falling floor: only people on the called shape stay up", () => {
+  let s = floor.expire(floor.create(nine, setup()), rng);
+  const safe = s.x.safe[0]!;
+  s = { ...s, x: { ...s.x, k: { ...s.x.k, 0: { ...s.x.k[0]!, x: (safe % 5) * 2 - 4, y: Math.floor(safe / 5) * 2 - 4 } } } };
+  assert.equal(tileAt(s.x.k[0]!.x, s.x.k[0]!.y), safe);
+  while (!s.x.falling && s.step === "play") s = floor.live!.tick(s, 0.05, rng);
+  for (const x of nine) assert.equal(s.out[x] === undefined, s.x.safe.includes(tileAt(s.x.k[x]!.x, s.x.k[x]!.y)));
+});
+
+test("red light: running on red sends you back, but only after a moment to let go", () => {
+  let s = redlight.expire(redlight.create([0, 1, 2], setup()), rng);
+  s = redlight.live!.steer(redlight.live!.steer(s, 0, 1), 1, 1);
+  while (s.x.go) s = redlight.live!.tick(s, 0.05, rng);
+  const far = s.x.k[0]!.at;
+  for (let i = 0; i < 8; i++) s = redlight.live!.tick(s, 0.05, rng);
+  assert.ok(s.x.k[0]!.at >= far);
+  s = redlight.live!.steer(s, 1, 0);
+  for (let i = 0; i < 12; i++) s = redlight.live!.tick(s, 0.05, rng);
+  assert.ok(s.x.k[0]!.stuck > 0 && s.x.k[0]!.at < far);
+  assert.equal(s.x.k[1]!.stuck, 0);
+});
+
+test("tug of war: holding the button is one tap, and nine people split five and four", () => {
+  let s = tug.expire(tug.create(nine, setup()), rng);
+  const sides = Object.values(s.x.side);
+  assert.deepEqual([sides.filter((x) => x === 1).length, sides.filter((x) => x === -1).length].sort(), [4, 5]);
+  for (let i = 0; i < 5; i++) s = tug.live!.steer(s, 0, 1);
+  assert.equal(s.x.taps[0], 1);
+  assert.equal(Math.sign(s.x.speed), s.x.side[0]);
+});
+
+test("hot potato: it can't go straight back, and whoever holds it goes out", () => {
+  let s = potato.create(nine, setup());
+  const [a, b] = [s.holder, nine.find((x) => x !== s.holder)!];
+  assert.equal(potato.act(s, b, `p${a}`, rng, ""), null);
+  s = potato.act(s, a, `p${b}`, rng, "")!;
+  assert.equal(potato.act(s, b, `p${a}`, rng, ""), null);
+  s = potato.expire(s, rng);
+  assert.deepEqual(s.out, [b]);
+  assert.equal(potato.act(s, b, "p3", rng, ""), null);
+});
+
+test("guess the show: Iranian comes first, and every answer is a real choice", () => {
+  const set = (title: string) => THEMES.find((t) => t.title === title)!.set;
+  const played = (mode: string) => themes.create([0, 1], setup(mode)).questions.map((q) => { assert.equal(new Set(q.options).size, 4); return set(q.options[q.right]!); });
+  assert.ok(played("iranian").every((x) => x === "iranian"));
+  assert.deepEqual(played("both"), [...Array(5).fill("iranian"), ...Array(5).fill("english")]);
 });

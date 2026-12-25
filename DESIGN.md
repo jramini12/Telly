@@ -61,7 +61,7 @@ White text sits on `night`, `plum` or `magenta` (4.5:1 or better). Text on `sun`
 Reduced motion: no camera drift, sunburst still, pieces glide without hopping, dice shows its result without tumbling, no confetti.
 
 ## Accessibility
-Landmarks, one `h1` per screen, visible focus ring (white on violet, `ink` on a player colour), 44px targets (72px for the roll button), turn changes announced with `aria-live`, zoom never disabled.
+The TV animates and plays sound unless someone turns it off there. Phones follow their own reduced-motion setting. Landmarks, one `h1` per screen, visible focus ring (white on violet, `ink` on a player colour), 44px targets (72px for the roll button), turn changes announced with `aria-live`, zoom never disabled.
 
 ## Copy
 Plain and short. Say what to do: "Roll the dice", "Your turn". No em dashes, no hype.

@@ -148,6 +148,7 @@ function mash(id: string, mode: string | undefined, n: number, leave: number) {
     if (Math.random() < leave * 3) { const p = any(room.players); if (p.connected) room.disconnect(p.seat); else room.rejoin(p.token); continue; }
     const seat = any(room.players).seat;
     room.steer(seat, any([-1, 0, 1] as const));
+    room.stick(seat, Math.random() * 4 - 2, Math.random() * 4 - 2);
     const v = room.phoneView(seat)!;
     const presses: [string, string][] = v.buttons.filter((b) => b.enabled && b.seat !== undefined || b.enabled).map((b) => [b.id, ""]);
     for (const c of v.cards ?? []) if (c.enabled) presses.push([`c${c.id}`, ""]);

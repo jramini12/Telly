@@ -8,6 +8,7 @@ export type ClientMessage =
   | { t: "act"; id: string; value?: string; step?: number }
   | { t: "pick"; id: string }
   | { t: "steer"; way: -1 | 0 | 1 }
+  | { t: "stick"; x: number; y: number }
   | { t: "ink"; ink: Ink };
 
 export type ErrorCode = "no-room" | "full" | "name" | "name-taken" | "slow-down" | "gone";

@@ -13,7 +13,7 @@ import { Guard } from "@/components/three/Guard";
 import { uploadAvatar } from "@/lib/photo";
 import { hex } from "@/lib/players";
 import { useSocket } from "@/lib/useSocket";
-import { BingoCard, Boxes, Choices, Dial, Hand, Picker, SecretCard, Steering, TextBox } from "./Controls";
+import { BingoCard, Boxes, Choices, Dial, Hand, HoldButton, Picker, SecretCard, Steering, Stick, TextBox } from "./Controls";
 import { Join } from "./Join";
 import { Pad } from "./Pad";
 import { PhotoButtons } from "./PhotoButtons";
@@ -118,6 +118,7 @@ export default function Phone() {
           if (id === "leave") forget();
         }}
         steer={(way) => send({ t: "steer", way })}
+        move={(x, y) => send({ t: "stick", x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 })}
         setPhoto={async (photo) => {
           setError(null);
           try {
@@ -148,11 +149,12 @@ type ControllerProps = {
   pad: React.ReactNode;
   act: (id: string, value?: string) => void;
   steer: (way: -1 | 0 | 1) => void;
+  move: (x: number, y: number) => void;
   setPhoto: (photo: Blob) => void;
   photoFailed: (message: string) => void;
 };
 
-function Controller({ view, error, pad, act, steer, setPhoto, photoFailed }: ControllerProps) {
+function Controller({ view, error, pad, act, steer, move, setPhoto, photoFailed }: ControllerProps) {
   const still = useReducedMotion() ?? false;
   const mine = view.tone === "you";
   const roll = view.buttons.find((b) => b.id === "roll");
@@ -173,7 +175,8 @@ function Controller({ view, error, pad, act, steer, setPhoto, photoFailed }: Con
   const choices = view.buttons.filter((b) => b.kind === "choice");
   const actions = view.buttons.filter((b) => b.kind !== "choice");
   const typing = view.input !== undefined || view.form !== undefined;
-  const small = typing || view.draw || view.steer || view.grid || view.cards || view.picker || choices.length > 4;
+  const moving = view.steer || view.stick || view.hold !== undefined;
+  const small = typing || view.draw || moving || view.grid || view.cards || view.picker || choices.length > 4;
 
   return (
     <main
@@ -214,7 +217,7 @@ function Controller({ view, error, pad, act, steer, setPhoto, photoFailed }: Con
         </div>
       )}
 
-      <div className={`relative my-3 min-h-0 flex-1 ${small && !view.draw && !view.grid && !view.steer ? "overflow-y-auto overscroll-contain px-1 pt-1" : ""}`}>
+      <div className={`relative my-3 min-h-0 flex-1 ${small && !view.draw && !view.grid && !moving ? "overflow-y-auto overscroll-contain px-1 pt-1" : ""}`}>
         {showDie && (
           <Guard>
             <div className="absolute inset-0" aria-hidden onClick={() => roll && act("roll")}>
@@ -253,6 +256,8 @@ function Controller({ view, error, pad, act, steer, setPhoto, photoFailed }: Con
         {view.dial && <Dial key={view.step} dial={view.dial} act={act} />}
         {view.draw && pad}
         {view.steer && <Steering steer={steer} />}
+        {view.stick && <Stick move={move} />}
+        {view.hold && <div className="h-full pb-2"><HoldButton {...view.hold} press={(down) => steer(down ? 1 : 0)} /></div>}
         {choices.length > 0 && (
           <div className={view.cards ? "mt-6" : choices.length <= 6 ? "grid min-h-full content-center" : ""}><Choices buttons={choices} faces={view.faces} act={act} /></div>
         )}

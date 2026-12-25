@@ -1,14 +1,33 @@
+import { useEffect } from "react";
+
 let ctx: AudioContext | null = null;
 
-/** Browsers only allow sound after someone has clicked or pressed a key. */
-export async function unlockSound(): Promise<boolean> {
-  ctx ??= new AudioContext();
-  await ctx.resume();
-  return ctx.state === "running";
+let quiet = false;
+
+/**
+ * Turns sound on by itself. Some browsers wait for a click or a key first, so any press on the page starts it.
+ * `tell` hears whether sound is really playing.
+ */
+export function startSound(tell: (on: boolean) => void): () => void {
+  if (typeof AudioContext === "undefined") return () => {};
+  const c = (ctx ??= new AudioContext());
+  const wake = () => { if (!quiet) void c.resume().catch(() => {}); };
+  const press = (e: Event) => { if (!(e.target instanceof Element && e.target.closest("[data-sound]"))) wake(); };
+  const changed = () => tell(c.state === "running");
+  c.addEventListener("statechange", changed);
+  addEventListener("pointerdown", press);
+  addEventListener("keydown", press);
+  wake();
+  changed();
+  return () => { c.removeEventListener("statechange", changed); removeEventListener("pointerdown", press); removeEventListener("keydown", press); };
 }
-export function muteSound() {
-  void ctx?.suspend();
-  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+export function setSound(on: boolean) {
+  quiet = !on;
+  if (on) void ctx?.resume().catch(() => {});
+  else {
+    void ctx?.suspend();
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  }
 }
 
 /** Says it out loud with the computer's own voice. */
@@ -71,11 +90,41 @@ export function playWin() {
   [523, 523, 523, 698, 880, 784, 698, 1047].forEach((f, i) => note(t + i * 0.16, f, f, i === 7 ? 0.9 : 0.24, "triangle", 0.18));
 }
 
-export function playRace(kind: "beep" | "go" | "hit" | "boost") {
+export function playRace(kind: "beep" | "go" | "hit" | "boost" | "bang") {
   if (!ready()) return;
   const t = ctx!.currentTime;
   if (kind === "beep") note(t, 440, 442, 0.22);
   if (kind === "go") note(t, 880, 884, 0.5);
   if (kind === "hit") note(t, 620, 110, 0.5, "sawtooth", 0.08);
+  if (kind === "bang") { note(t, 180, 30, 1.1, "sawtooth", 0.2); note(t, 90, 24, 1.3, "square", 0.14); }
   if (kind === "boost") note(t, 220, 900, 0.35, "square", 0.05);
+}
+
+/** A ticking clock. */
+export function playTick(n: number) {
+  if (ready()) note(ctx!.currentTime, n % 2 ? 900 : 1200, 500, 0.05, "square", 0.05);
+}
+
+const BASS = [110, 110, 131, 98];
+const TUNE = [[440, 523, 659, 523, 784, 659, 523, 659], [440, 523, 659, 880, 784, 659, 523, 440], [523, 659, 784, 659, 1047, 784, 659, 523], [392, 494, 587, 494, 784, 587, 494, 392]];
+const BEAT = 0.2;
+/** A bouncy loop under the fast games, a bar at a time. */
+export function useMusic(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    let bar = 0;
+    const play = () => {
+      if (!ready()) return;
+      const t = ctx!.currentTime + 0.03;
+      const i = bar++ % 4;
+      for (let k = 0; k < 8; k++) {
+        note(t + k * BEAT, TUNE[i]![k]!, TUNE[i]![k]!, 0.16, "triangle", 0.045);
+        if (k % 2 === 0) note(t + k * BEAT, BASS[i]!, BASS[i]! * 0.99, 0.26, "square", 0.035);
+        else note(t + k * BEAT, 5200, 3000, 0.03, "square", 0.012);
+      }
+    };
+    play();
+    const timer = setInterval(play, BEAT * 8000);
+    return () => clearInterval(timer);
+  }, [on]);
 }

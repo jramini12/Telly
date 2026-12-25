@@ -101,6 +101,7 @@ function parse(data: unknown): ClientMessage | null {
     if (m.t === "rejoin" && str("pin") && str("token")) return m as ClientMessage;
     if (m.t === "pick" && str("id")) return m as ClientMessage;
     if (m.t === "steer" && (m.way === -1 || m.way === 0 || m.way === 1)) return { t: "steer", way: m.way };
+    if (m.t === "stick" && Number.isFinite(m.x) && Number.isFinite(m.y)) return { t: "stick", x: Number(m.x), y: Number(m.y) };
     if (m.t === "act" && str("id")) {
       return { t: "act", id: String(m.id), value: str("value") ? String(m.value) : "", ...(typeof m.step === "number" ? { step: m.step } : {}) };
     }
@@ -151,6 +152,10 @@ function onSocket(ws: WebSocket) {
     }
     if (msg.t === "steer") {
       if (open && seat !== null) open.room.steer(seat, msg.way);
+      return;
+    }
+    if (msg.t === "stick") {
+      if (open && seat !== null) open.room.stick(seat, msg.x, msg.y);
       return;
     }
     if (msg.t === "ink") {

@@ -59,10 +59,10 @@ function Quiz({ view, sound }: Props) {
   return (
     <>
       {g.clip && <Clip url={g.clip} play={sound} />}
-      <Sub>{g.clip ? "Song" : "Question"} {g.i + 1} of {g.total}</Sub>
+      <Sub>{g.clip ? "Tune" : "Question"} {g.i + 1} of {g.total}</Sub>
       <Question>{g.q}</Question>
       {g.art?.kind === "emoji" && <motion.p key={g.i} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="text-center text-[14vmin] leading-none">{g.art.value}</motion.p>}
-      {g.clip && !shown && !sound && <p className="mx-auto rounded-full bg-sun px-[3vmin] py-[1.4vmin] text-[3.2vmin] font-bold text-ink">The song plays from the computer running the game. Turn sound on there</p>}
+      {g.clip && !shown && !sound && <p className="mx-auto rounded-full bg-sun px-[3vmin] py-[1.4vmin] text-[3.2vmin] font-bold text-ink">The music plays from the computer running the game. Turn sound on there</p>}
       {g.clip && !shown && sound && (
         <div className="mx-auto flex h-[9vmin] items-center gap-[1vmin]" aria-hidden>
           {Array.from({ length: 21 }, (_, i) => <span key={i} className="beat w-[1.1vmin] rounded-full bg-sun" style={{ animationDelay: `${(i * 137) % 900}ms` }} />)}
@@ -90,7 +90,7 @@ function Quiz({ view, sound }: Props) {
           ))}
         </ul>
       </div>
-      {g.fact && <Sub>{g.fact}</Sub>}
+      {g.fact && <Sub><bdi>{g.fact}</bdi></Sub>}
     </>
   );
 }
@@ -446,7 +446,7 @@ function Closest({ view }: Props) {
 
 const CONTENT: Record<string, (p: Props) => ReactNode> = {
   bingo: Bingo, pantomime: Pantomime, who: Who, rather: Rather, closest: Closest,
-  trivia: Quiz, logos: Quiz, flags: Quiz, emoji: Quiz, truefalse: Quiz, screen: Quiz, food: Quiz, iran: Quiz, christmas: Quiz, songs: Quiz, bluff: Bluff, likely: Likely, never: Never, meter: Meter, draw: Drawing, imposter: Imposter, mafia: Mafia, esmfamil: EsmFamil,
+  trivia: Quiz, logos: Quiz, flags: Quiz, emoji: Quiz, truefalse: Quiz, screen: Quiz, food: Quiz, iran: Quiz, christmas: Quiz, songs: Quiz, themes: Quiz, bluff: Bluff, likely: Likely, never: Never, meter: Meter, draw: Drawing, imposter: Imposter, mafia: Mafia, esmfamil: EsmFamil,
 };
 export const isParty = (id: string | null) => id !== null && id in CONTENT;
 
@@ -493,7 +493,7 @@ export function Party(props: Props) {
           </div>
         ) : (
           <>
-            <div className="mx-auto w-full max-w-[110vmin]"><Countdown view={view} /></div>
+            <div className="mx-auto w-full max-w-[70vmin]"><Countdown view={view} /></div>
             <div className="flex min-h-0 flex-1 flex-col justify-center gap-[2.4vmin]"><Content {...props} /></div>
           </>
         )}
