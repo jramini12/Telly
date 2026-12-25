@@ -49,16 +49,26 @@ button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: tran
 .press:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
 .press:disabled { background: #cbbfe0; cursor: not-allowed; }
 
+.dial { appearance: none; height: 56px; background: transparent; touch-action: none; }
+.dial::-webkit-slider-runnable-track { height: 18px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); }
+.dial::-moz-range-track { height: 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); }
+.dial::-webkit-slider-thumb { appearance: none; width: 48px; height: 48px; margin-top: -18px; border: 3px solid var(--ink); border-radius: 50%; background: var(--sun); box-shadow: 0 4px 0 var(--ink); }
+.dial::-moz-range-thumb { width: 42px; height: 42px; border: 3px solid var(--ink); border-radius: 50%; background: var(--sun); box-shadow: 0 4px 0 var(--ink); }
+
 .rays {
   background: repeating-conic-gradient(rgb(255 255 255 / 0.05) 0 9deg, transparent 9deg 18deg);
   animation: turn 160s linear infinite;
 }
 @keyframes turn { to { transform: rotate(1turn); } }
 
+.beat { height: 20%; animation: beat 0.7s ease-in-out infinite alternate; }
+@keyframes beat { to { height: 100%; } }
+
 .countdown { transform-origin: left; animation: shrink linear forwards; }
 @keyframes shrink { to { transform: scaleX(0); } }
 
 @media (prefers-reduced-motion: reduce) {
   .rays { animation: none; }
+  .beat { animation: none; height: 55%; }
   .press { transition: none; }
 }

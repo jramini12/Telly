@@ -1,9 +1,25 @@
 import { randomBytes } from "node:crypto";
-import { TURN_MS, type ControllerView, type Game, type Rng } from "./game.ts";
+import type { ControllerView, Game, Rank, Rng } from "./game.ts";
+import { bluff } from "./games/bluff.ts";
+import { draw } from "./games/draw.ts";
+import { esmFamil } from "./games/esmfamil.ts";
+import { hokm } from "./games/hokm.ts";
+import { imposter } from "./games/imposter.ts";
+import { likely } from "./games/likely.ts";
+import { ludo } from "./games/ludo.ts";
+import { mafia } from "./games/mafia.ts";
+import { meter } from "./games/meter.ts";
+import { never } from "./games/never.ts";
+import { property } from "./games/property.ts";
+import { songs, trivia } from "./games/quiz.ts";
 import { snakes } from "./games/snakes.ts";
+import { addInk, type Ink, type Line } from "./ink.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const GAMES: Game<any>[] = [snakes];
+export const GAMES: Game<any>[] = [
+  snakes, ludo, property, hokm,
+  songs, esmFamil, mafia, imposter, draw, bluff, meter, trivia, likely, never,
+];
 export const MAX_PLAYERS = 10;
 export const COLOURS = [
   "red", "blue", "green", "yellow", "purple", "orange", "pink", "teal", "white", "brown",
@@ -38,43 +54,72 @@ export type Player = {
 
 export type JoinError = "full" | "name" | "name-taken";
 
-export type PhoneView = ControllerView & {
-  seat: number;
-  name: string;
-  colour: string;
-  photo: string | null;
-  isHost: boolean;
-  phase: "lobby" | "playing" | "over";
-  /** Time left to act, if it's this player's turn. */
+type Phase = "lobby" | "playing" | "over";
+export type Face = { seat: number; name: string; colour: string; photo: string | null };
+export type GameInfo = {
+  id: string; name: string; group: "board" | "party"; blurb: string; how: string[]; min: number; max: number; modes: { id: string; label: string }[];
+  /** Why it can't be played right now. */
+  note: string | null;
+};
+type Timer = {
+  /** Goes up with every new step. */
+  step: number;
+  /** How long this step lasts, and how much of it is left. */
+  stepMs: number;
   msLeft: number | null;
 };
 
-export type TvView = {
+export type PhoneView = ControllerView & Face & Timer & {
+  isHost: boolean;
+  phase: Phase;
+  /** The game list, for the host in the lobby. */
+  picker: { games: GameInfo[]; chosen: string; mode: string | null } | null;
+  /** The people named on this view's buttons. */
+  faces: Face[];
+};
+
+export type TvView = Timer & {
   pin: string;
-  phase: "lobby" | "playing" | "over";
-  players: { seat: number; name: string; colour: string; photo: string | null; connected: boolean; isHost: boolean }[];
-  games: { id: string; name: string; min: number; max: number; playable: boolean }[];
+  phase: Phase;
+  players: (Face & { connected: boolean; isHost: boolean })[];
+  chosen: GameInfo;
   gameId: string | null;
   game: unknown;
-  turnSeat: number | null;
+  /** Everyone the game is waiting for. */
+  waiting: number[];
   /** True while the TV is showing the latest move. */
   busy: boolean;
-  msLeft: number | null;
+  /** Final places, best first. */
+  ranking: Rank[] | null;
 };
+
+const ORDINALS = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"];
+const face = ({ seat, name, colour, photo }: Player): Face => ({ seat, name, colour, photo });
 
 export class Room {
   readonly pin: string;
   readonly tvKey = randomBytes(12).toString("hex");
   players: Player[] = [];
-  phase: "lobby" | "playing" | "over" = "lobby";
+  phase: Phase = "lobby";
   onChange: () => void = () => {};
+  onInk: (ink: Ink) => void = () => {};
+  /** The picture being drawn, kept so a screen that reloads gets it back. */
+  lines: Line[] = [];
 
   private clock: Clock;
   private rng: Rng;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private game: Game<any> | null = null;
   private state: unknown = null;
+  private chosen = GAMES[0]!.id;
+  private mode: string | null = null;
+  private seen = new Set<string>();
   private busy = false;
+  private animN = 0;
+  private stepId = "";
+  private step = 0;
+  private stepMs = 0;
+  private stepEnds = 0;
   private deadline: number | null = null;
   private cancelTimer: () => void = () => {};
   private graceTimers = new Map<number, () => void>();
@@ -124,7 +169,7 @@ export class Room {
     this.graceTimers.get(player.seat)?.();
     this.graceTimers.delete(player.seat);
     player.connected = true;
-    if (this.turnSeat() === player.seat && !this.busy) this.startTurn();
+    if (this.phase === "playing" && !this.busy) this.arm();
     this.onChange();
     return player;
   }
@@ -138,7 +183,7 @@ export class Room {
       this.graceTimers.delete(seat);
       if (this.phase !== "playing") this.leave(seat);
     }));
-    if (this.turnSeat() === seat && !this.busy) this.startTurn();
+    if (this.phase === "playing" && !this.busy) this.arm();
     this.onChange();
   }
 
@@ -146,73 +191,130 @@ export class Room {
     if (!this.players.some((p) => p.seat === seat)) return;
     this.graceTimers.get(seat)?.();
     this.graceTimers.delete(seat);
-    const wasTurn = this.turnSeat() === seat;
     this.players = this.players.filter((p) => p.seat !== seat);
-    if (this.phase === "playing" && this.game) {
-      this.state = this.game.remove(this.state, seat);
-      if (this.game.winner(this.state) !== null) this.finish();
-      else if (wasTurn && !this.busy) this.startTurn();
+    if (this.phase === "playing" && this.game?.has(this.state, seat)) {
+      this.state = this.game.remove(this.state, seat, this.rng);
+      if (this.game.done(this.state)) this.finish();
+      else if (!this.busy) this.advance();
     }
     this.onChange();
   }
 
-  /** Handles a button press from a phone. Returns false if it wasn't allowed. */
-  act(seat: number, action: string): boolean {
+  /**
+   * Handles a button press from a phone. Returns false if it wasn't allowed.
+   * `step` is the step the phone was showing, so a late tap can't answer the next question.
+   */
+  act(seat: number, action: string, value = "", step = this.step): boolean {
     if (action === "leave") {
       this.leave(seat);
       return true;
     }
-    const isHost = this.host?.seat === seat;
-    if (action.startsWith("start:")) return isHost && this.start(action.slice(6));
-    if (action === "lobby") {
-      if (!isHost || this.phase !== "over") return false;
+    if (/^(pick|mode|start):|^lobby$/.test(action)) return this.host?.seat === seat && this.manage(action);
+    if (this.phase !== "playing" || this.busy || step !== this.step) return false;
+    const text = value.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 40);
+    const next = this.game!.act(this.state, seat, action, this.rng, text);
+    if (next === null) return false;
+    this.state = next;
+    this.advance();
+    this.onChange();
+    return true;
+  }
+
+  /** What the host can do: choose a game, start it, or go back to the list. */
+  private manage(action: string): boolean {
+    const [what, id = ""] = action.split(":");
+    if (what === "lobby") {
+      if (this.phase === "lobby") return false;
       this.toLobby();
       return true;
     }
-    if (this.phase !== "playing" || this.busy) return false;
-    return this.play(seat, action);
+    if (this.phase === "playing") return false;
+    if (what === "start") return this.start(id);
+    if (this.phase !== "lobby") return false;
+    if (what === "pick") {
+      const game = GAMES.find((g) => g.id === id);
+      if (!game) return false;
+      this.chosen = id;
+      this.mode = game.modes?.[0]?.id ?? null;
+    } else {
+      if (!GAMES.find((g) => g.id === this.chosen)?.modes?.some((m) => m.id === id)) return false;
+      this.mode = id;
+    }
+    this.onChange();
+    return true;
+  }
+
+  isDrawing(seat: number): boolean {
+    return this.phase === "playing" && this.game?.drawer?.(this.state) === seat;
+  }
+
+  /** Adds to the picture. Only the person drawing can. */
+  ink(seat: number, ink: Ink): boolean {
+    if (!this.isDrawing(seat) || ink.op === "all") return false;
+    if (!addInk(this.lines, ink)) return false;
+    this.onInk(ink);
+    return true;
   }
 
   private start(gameId: string): boolean {
     const game = GAMES.find((g) => g.id === gameId);
-    if (!game || this.phase === "playing") return false;
-    const n = this.players.length;
-    if (n < game.min || n > game.max) return false;
+    if (!game || this.blocked(game)) return false;
+    if (this.chosen !== gameId) this.mode = game.modes?.[0]?.id ?? null;
+    this.chosen = gameId;
     this.game = game;
-    this.state = game.create(this.players.map((p) => p.seat));
+    this.state = game.create(this.players.map((p) => p.seat), { rng: this.rng, seen: this.seen, ...(this.mode ? { mode: this.mode } : {}) });
     this.phase = "playing";
-    this.startTurn();
+    this.animN = 0;
+    this.stepId = "";
+    this.lines = [];
+    this.advance();
     this.onChange();
     return true;
   }
 
-  private play(seat: number, action: string): boolean {
+  /** Works out what happens next after the game has changed. */
+  private advance(restart = false): void {
     const game = this.game!;
-    const next = game.act(this.state, seat, action, this.rng);
-    if (next === null) return false;
-    this.state = next;
-    this.busy = true;
-    this.deadline = null;
+    const { n, ms } = game.anim(this.state);
+    if (n !== this.animN) {
+      this.animN = n;
+      this.busy = true;
+      this.deadline = null;
+      this.cancelTimer();
+      this.cancelTimer = this.clock.after(ms, () => {
+        this.busy = false;
+        this.advance(true);
+        this.onChange();
+      });
+      return;
+    }
+    if (game.done(this.state)) return this.finish();
+    const step = game.clock(this.state);
+    if (restart || step.id !== this.stepId) {
+      this.stepId = step.id;
+      this.step++;
+      this.stepMs = step.ms;
+      this.stepEnds = this.clock.now() + step.ms;
+      if (game.drawer && game.drawer(this.state) !== null) {
+        this.lines = [];
+        this.onInk({ op: "all", lines: [] });
+      }
+    }
+    this.arm();
+  }
+
+  /** Nobody can hold up the room: when time runs out the game goes on without them. */
+  private arm(): void {
     this.cancelTimer();
-    this.cancelTimer = this.clock.after(game.busyMs(next), () => {
-      this.busy = false;
-      if (game.winner(this.state) !== null) this.finish();
-      else this.startTurn();
+    const waiting = this.game!.turn(this.state);
+    const away = waiting.length > 0 && waiting.every((seat) => !this.players.find((p) => p.seat === seat)?.connected);
+    const now = this.clock.now();
+    this.deadline = away ? Math.min(this.stepEnds, now + AWAY_TURN_MS) : this.stepEnds;
+    this.cancelTimer = this.clock.after(this.deadline - now, () => {
+      this.state = this.game!.expire(this.state, this.rng);
+      this.advance(true);
       this.onChange();
     });
-    this.onChange();
-    return true;
-  }
-
-  private startTurn(): void {
-    this.cancelTimer();
-    const seat = this.turnSeat();
-    if (seat === null) return;
-    const here = this.players.find((p) => p.seat === seat)?.connected ?? false;
-    const ms = here ? TURN_MS : AWAY_TURN_MS;
-    this.deadline = this.clock.now() + ms;
-    // Nobody can hold up the room: when time runs out the server plays for them.
-    this.cancelTimer = this.clock.after(ms, () => this.play(seat, this.game!.idleAction));
   }
 
   private finish(): void {
@@ -223,6 +325,9 @@ export class Room {
   }
 
   private toLobby(): void {
+    this.cancelTimer();
+    this.busy = false;
+    this.deadline = null;
     this.phase = "lobby";
     this.game = null;
     this.state = null;
@@ -238,33 +343,36 @@ export class Room {
     this.graceTimers.clear();
   }
 
-  private turnSeat(): number | null {
-    return this.phase === "playing" && this.game ? this.game.turn(this.state) : null;
-  }
-
-  private msLeft(): number | null {
-    return this.deadline === null ? null : Math.max(0, this.deadline - this.clock.now());
+  private timer(): Timer {
+    return { step: this.step, stepMs: this.stepMs, msLeft: this.deadline === null ? null : Math.max(0, this.deadline - this.clock.now()) };
   }
 
   private nameOf = (seat: number): string =>
     this.players.find((p) => p.seat === seat)?.name ?? "Someone";
 
-  tvView(): TvView {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private blocked(g: Game<any>): string | null {
     const n = this.players.length;
+    return n < g.min ? `Needs at least ${g.min} players` : n > g.max ? `Only ${g.max} can play` : null;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private info = (g: Game<any>): GameInfo => ({
+    id: g.id, name: g.name, group: g.group, blurb: g.blurb, how: g.how, min: g.min, max: g.max, modes: g.modes ?? [], note: this.blocked(g),
+  });
+
+  tvView(): TvView {
     return {
       pin: this.pin,
       phase: this.phase,
-      players: this.players.map(({ seat, name, colour, photo, connected }) => ({
-        seat, name, colour, photo, connected, isHost: this.host?.seat === seat,
-      })),
-      games: GAMES.map(({ id, name, min, max }) => ({
-        id, name, min, max, playable: n >= min && n <= max,
-      })),
+      players: this.players.map((p) => ({ ...face(p), connected: p.connected, isHost: this.host?.seat === p.seat })),
+      chosen: this.info(GAMES.find((g) => g.id === this.chosen)!),
       gameId: this.game?.id ?? null,
-      game: this.state,
-      turnSeat: this.turnSeat(),
+      game: this.game ? this.game.tv(this.state) : null,
+      waiting: this.phase === "playing" ? this.game!.turn(this.state) : [],
       busy: this.busy,
-      msLeft: this.msLeft(),
+      ranking: this.phase === "over" ? this.game!.ranking(this.state) : null,
+      ...this.timer(),
     };
   }
 
@@ -272,51 +380,54 @@ export class Room {
     const me = this.players.find((p) => p.seat === seat);
     if (!me) return null;
     const isHost = this.host?.seat === seat;
-    const myTurn = this.turnSeat() === seat && !this.busy;
+    const view = this.controller(seat, isHost);
+    const timer = this.timer();
     return {
-      ...this.controller(seat, isHost),
-      seat, name: me.name, colour: me.colour, photo: me.photo, isHost, phase: this.phase,
-      msLeft: myTurn ? this.msLeft() : null,
+      ...view, ...face(me), ...timer, isHost, phase: this.phase,
+      msLeft: view.tone === "you" ? timer.msLeft : null,
+      picker: isHost && this.phase === "lobby" ? { games: GAMES.map(this.info), chosen: this.chosen, mode: this.mode } : null,
+      faces: this.players.filter((p) => view.buttons.some((b) => b.seat === p.seat)).map(face),
     };
   }
 
   private controller(seat: number, isHost: boolean): ControllerView {
+    const chosen = GAMES.find((g) => g.id === this.chosen)!;
     if (this.phase === "lobby") {
-      const n = this.players.length;
+      const note = this.blocked(chosen);
       return {
-        headline: "You're in",
-        detail: isHost ? "Start when everyone has joined" : `Waiting for ${this.host!.name} to start`,
+        headline: isHost ? "Pick a game" : "You're in",
+        detail: isHost ? "" : `Waiting for ${this.host!.name} to start`,
         tone: "wait",
-        buttons: isHost ? GAMES.map((g) => this.startButton(g, n)) : [],
+        buttons: isHost
+          ? [{ id: `start:${chosen.id}`, label: `Start ${chosen.name}`, kind: "primary", enabled: !note, ...(note ? { note } : {}) }]
+          : [],
       };
     }
     const game = this.game!;
-    const joinedLate = !game.has(this.state, seat);
-    const view: ControllerView = joinedLate
-      ? { headline: "You're in the next game", detail: "Watch this one on the TV", tone: "wait", buttons: [] }
-      : game.view(this.state, seat, this.nameOf);
     if (this.phase === "over") {
-      const buttons = isHost
+      const note = this.blocked(game);
+      const buttons: ControllerView["buttons"] = isHost
         ? [
-            { ...this.startButton(game, this.players.length), label: "Play again" },
-            { id: "lobby", label: "Back to lobby", kind: "plain" as const, enabled: true },
+            { id: `start:${game.id}`, label: "Play again", kind: "primary", enabled: !note, ...(note ? { note } : {}) },
+            { id: "lobby", label: "Pick another game", kind: "plain", enabled: true },
           ]
         : [];
-      return { ...view, buttons };
+      const ranks = game.ranking(this.state);
+      const mine = ranks.find((r) => r.seat === seat);
+      if (!mine) return { headline: "You're in the next game", detail: "", tone: "wait", buttons };
+      const won = mine.place === 1;
+      const shared = won && ranks.filter((r) => r.place === 1).length > 1;
+      return {
+        headline: shared ? "Joint winner!" : won ? "You won!" : `You came ${ORDINALS[mine.place]}`,
+        detail: mine.score, tone: won ? "win" : "wait", buttons,
+      };
     }
-    if (this.busy) {
-      // Where the piece ends up is for the TV to reveal, not the phone.
-      return { ...view, headline: "Watch the TV", detail: "", tone: "wait", buttons: [] };
+    if (!game.has(this.state, seat)) {
+      return { headline: "You're in the next game", detail: "Watch this one on the TV", tone: "wait", buttons: [] };
     }
+    const view = game.view(this.state, seat, this.nameOf);
+    // Where the piece ends up is for the TV to reveal, not the phone.
+    if (this.busy) return { headline: "Watch the TV", detail: "", tone: "wait", buttons: [], ...(view.dice ? { dice: view.dice } : {}) };
     return view;
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private startButton(g: Game<any>, n: number) {
-    const note = n < g.min ? `Needs at least ${g.min} players` : n > g.max ? `Only ${g.max} can play` : undefined;
-    return {
-      id: `start:${g.id}`, label: `Start ${g.name}`, kind: "primary" as const,
-      enabled: note === undefined, ...(note ? { note } : {}),
-    };
   }
 }

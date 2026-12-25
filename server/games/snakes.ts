@@ -1,4 +1,4 @@
-import type { Game } from "../game.ts";
+import { TURN_MS, type Game } from "../game.ts";
 
 export const LAST = 100;
 
@@ -38,9 +38,11 @@ export type SnakesState = {
 export const snakes: Game<SnakesState> = {
   id: "snakes",
   name: "Snakes and Ladders",
+  group: "board",
+  blurb: "Roll, climb and try not to land on a snake",
+  how: ["Roll the dice on your phone", "Ladders take you up, snakes take you down", "A six gives you another go", "You need the exact number to land on 100"],
   min: 2,
   max: 10,
-  idleAction: "roll",
 
   create(seats) {
     return {
@@ -53,11 +55,19 @@ export const snakes: Game<SnakesState> = {
   },
 
   has: (s, seat) => seat in s.pos,
-  turn: (s) => (s.winner === null ? (s.order[s.turn] ?? null) : null),
-  winner: (s) => s.winner,
+  turn: (s) => (s.winner === null ? s.order.slice(s.turn, s.turn + 1) : []),
+  done: (s) => s.winner !== null,
+  ranking: (s) =>
+    Object.entries(s.pos)
+      .map(([seat, pos]) => ({ seat: Number(seat), pos }))
+      .sort((a, b) => Number(b.seat === s.winner) - Number(a.seat === s.winner) || b.pos - a.pos)
+      .map(({ seat, pos }, i) => ({ seat, score: pos ? `Square ${pos}` : "Start", place: i + 1 })),
+  clock: (s) => ({ id: `turn${s.last?.n ?? 0}-${s.order[s.turn]}`, ms: TURN_MS }),
+  expire: (s, rng) => snakes.act(s, s.order[s.turn]!, "roll", rng, "") ?? s,
+  tv: (s) => s,
 
   act(s, seat, action, rng) {
-    if (action !== "roll" || snakes.turn(s) !== seat) return null;
+    if (action !== "roll" || snakes.turn(s)[0] !== seat) return null;
     const roll = 1 + Math.floor(rng() * 6);
     const from = s.pos[seat] ?? 0;
     // You need the exact number to finish; too high and you stay where you are.
@@ -86,22 +96,17 @@ export const snakes: Game<SnakesState> = {
     return { ...s, order, pos, turn, winner: order.length === 1 ? order[0]! : null };
   },
 
-  busyMs(s) {
-    if (!s.last) return 0;
-    const { from, landed, via } = s.last;
-    return TIMING.dice + (landed - from) * TIMING.hop + (via ? TIMING.slide : 0) + TIMING.rest;
+  anim(s) {
+    if (!s.last) return { n: 0, ms: 0 };
+    const { n, from, landed, via } = s.last;
+    return { n, ms: TIMING.dice + (landed - from) * TIMING.hop + (via ? TIMING.slide : 0) + TIMING.rest };
   },
 
   view(s, seat, nameOf) {
     const at = s.pos[seat] ?? 0;
     const place = at === 0 ? "You haven't started yet" : `You're on square ${at}`;
-    const dice = s.last?.seat === seat ? { dice: { n: s.last.n, value: s.last.roll } } : {};
-    if (s.winner !== null) {
-      return s.winner === seat
-        ? { headline: "You won!", detail: "First to square 100", tone: "win", buttons: [], ...dice }
-        : { headline: `${nameOf(s.winner)} won`, detail: place, tone: "wait", buttons: [], ...dice };
-    }
-    const turn = snakes.turn(s)!;
+    const dice = s.last?.seat === seat ? { dice: { n: s.last.n, values: [s.last.roll] } } : {};
+    const turn = snakes.turn(s)[0]!;
     if (turn !== seat) {
       return { headline: `${nameOf(turn)}'s turn`, detail: place, tone: "wait", buttons: [], ...dice };
     }

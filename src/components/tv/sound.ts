@@ -1,5 +1,3 @@
-import { TIMING, type Move } from "../../../server/games/snakes.ts";
-
 let ctx: AudioContext | null = null;
 
 /** Browsers only allow sound after someone has clicked or pressed a key. */
@@ -26,16 +24,29 @@ function note(at: number, from: number, to: number, length: number, type: Oscill
   o.stop(at + length);
 }
 
-export function playMove(move: Move) {
-  if (ctx?.state !== "running") return;
-  const t = ctx.currentTime;
-  for (let i = 0; i < 6; i++) note(t + i * 0.15, 240 - i * 14, 90, 0.07, "square", 0.06);
-  let at = t + TIMING.dice / 1000;
-  note(at - 0.35, 520, 780, 0.2);
-  for (let i = 0; i < move.landed - move.from; i++) note(at + (i * TIMING.hop) / 1000, 330 + i * 45, 520 + i * 45, 0.13);
-  at += ((move.landed - move.from) * TIMING.hop) / 1000;
-  if (move.via === "ladder") [523, 659, 784, 1047, 1319].forEach((f, i) => note(at + i * 0.17, f, f * 1.02, 0.3));
-  if (move.via === "snake") note(at, 720, 95, TIMING.slide / 1000, "sawtooth", 0.09);
+const ready = () => ctx?.state === "running";
+
+/** Dice, then a note for each square, then something good or bad. Times are in ms. */
+export function playMove({ dice, hops, hop, end }: { dice: number; hops: number; hop: number; end: "good" | "bad" | null }) {
+  if (!ready()) return;
+  const t = ctx!.currentTime;
+  if (dice) {
+    for (let i = 0; i < 6; i++) note(t + i * 0.15, 240 - i * 14, 90, 0.07, "square", 0.06);
+    note(t + dice / 1000 - 0.35, 520, 780, 0.2);
+  }
+  let at = t + dice / 1000;
+  for (let i = 0; i < hops; i++) note(at + (i * hop) / 1000, 330 + (i % 12) * 45, 520 + (i % 12) * 45, 0.13);
+  at += (hops * hop) / 1000;
+  if (end === "good") [523, 659, 784, 1047, 1319].forEach((f, i) => note(at + i * 0.13, f, f * 1.02, 0.3));
+  if (end === "bad") note(at, 720, 95, 0.9, "sawtooth", 0.09);
+}
+
+/** A new question, or the answer to one. */
+export function playStep(kind: "ask" | "reveal") {
+  if (!ready()) return;
+  const t = ctx!.currentTime;
+  if (kind === "ask") { note(t, 392, 400, 0.12); note(t + 0.12, 587, 600, 0.22); }
+  else [392, 494, 587, 784].forEach((f, i) => note(t + i * 0.09, f, f * 1.01, 0.32));
 }
 
 export function playJoin() {

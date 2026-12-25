@@ -1,15 +1,12 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import * as THREE from "three";
-import type { Move, SnakesState } from "../../../server/games/snakes.ts";
-import type { TvView } from "../../../server/room.ts";
-import { Board } from "@/components/three/Board";
 import { Confetti } from "@/components/three/Confetti";
 import { Die } from "@/components/three/Die";
-import { Pawn } from "@/components/three/Pawn";
 
 const VIEW = new THREE.Vector3(0, 0.79, 0.61).normalize();
 const CENTRE = new THREE.Vector3(0, 0, 0.55);
+const FACING: [number, number, number] = [0, 0.79, 0.61];
 /** Share of the screen the board gets; the rail has the rest. */
 const BOARD_SHARE = 0.68;
 
@@ -38,19 +35,10 @@ function Camera({ still }: { still: boolean }) {
   return null;
 }
 
-type Props = { view: TvView; move: Move | null; rolling: "tumble" | "show" | null; still: boolean };
-
-export function Scene({ view, move, rolling, still }: Props) {
-  const game = view.game as SnakesState | null;
-  const places = useMemo(() => {
-    const bySquare = new Map<number, number[]>();
-    for (const p of view.players) {
-      const at = game?.pos[p.seat] ?? 0;
-      bySquare.set(at, [...(bySquare.get(at) ?? []), p.seat]);
-    }
-    return bySquare;
-  }, [view.players, game]);
-
+/** The camera, light and table every board game shares. Boards are about 10.5 units square, centred. */
+export function BoardCanvas({ still, confetti, dice, children }: {
+  still: boolean; confetti: boolean; dice: { values: number[]; mode: "tumble" | "show" } | null; children: ReactNode;
+}) {
   return (
     <Canvas flat shadows="percentage" dpr={[1, 2]} camera={{ fov: 30, near: 1, far: 100 }} gl={{ alpha: true, antialias: true }}>
       <Camera still={still} />
@@ -60,25 +48,13 @@ export function Scene({ view, move, rolling, still }: Props) {
         shadow-mapSize={[2048, 2048]} shadow-radius={6} shadow-bias={-0.0004}
         shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={9} shadow-camera-bottom={-9}
       />
-      <Board still={still} />
-      {view.players.map((p) => {
-        const pos = game?.pos[p.seat] ?? 0;
-        const here = places.get(pos)!;
-        return (
-          <Pawn
-            key={p.seat} seat={p.seat} name={p.name} colour={p.colour} photo={p.photo} pos={pos}
-            slot={here.indexOf(p.seat)} shared={here.length}
-            move={move?.seat === p.seat ? move : null}
-            active={!view.busy && view.turnSeat === p.seat} still={still}
-          />
-        );
-      })}
-      {move && rolling && (
-        <group position={[0, 3, 1]}>
-          <Die value={move.roll} mode={rolling} size={2.1} facing={[0, 0.79, 0.61]} still={still} />
+      {children}
+      {dice?.values.map((value, i, all) => (
+        <group key={i} position={[(i - (all.length - 1) / 2) * 2.5, 3, 1]}>
+          <Die value={value} mode={dice.mode} size={all.length > 1 ? 1.8 : 2.1} facing={FACING} still={still} />
         </group>
-      )}
-      {view.phase === "over" && !still && <Confetti />}
+      ))}
+      {confetti && !still && <Confetti />}
     </Canvas>
   );
 }

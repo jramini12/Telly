@@ -1,17 +1,40 @@
-// Fills a room with players that roll by themselves: node scripts/bots.ts <pin> <count> [host:port]
+// Fills a room with players that play by themselves: node scripts/bots.ts <pin> <count> [host:port]
 import { WebSocket } from "ws";
+import type { PhoneView } from "../server/room.ts";
 
 const [pin, count = "3", host = "localhost:3000"] = process.argv.slice(2);
-const NAMES = ["Sara", "Dad", "Mum", "سارا", "Grandma", "Uncle Ali", "Jo", "Maximilian Ray", "Bea", "Kit"];
+const NAMES = ["Sara", "Dad", "Mum", "سارا", "Khaleh Mina", "Uncle Ali", "Jo", "Maximilian Ray", "Bea", "Kit"];
+const LIES = ["a wet sock", "Tuesday", "goats", "the Queen", "Bad singing", "SOUP", "a tiny hat", "spoons", "Regret", "lava"];
+const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)]!;
 if (!pin) throw new Error("Give the PIN shown on the TV");
+
 for (let i = 0; i < Number(count); i++) {
   const ws = new WebSocket(`ws://${host}/ws`);
+  let timer: NodeJS.Timeout | undefined;
+  let view: PhoneView | null = null;
+  const act = (id: string, value?: string) => ws.send(JSON.stringify({ t: "act", id, step: view!.step, ...(value === undefined ? {} : { value }) }));
+  const play = () => {
+    const v = view!;
+    if (v.phase !== "playing") return;
+    if (v.form) for (const f of v.form.fields) if (!f.value) act(`f:${f.key}`, v.form.letter + any(["a", "aa", "ab", "ana"]));
+    if (v.input) act(v.input.id, v.input.id === "lie" ? LIES[i]! : any(["cat", "house", "snowman", "a big dog"]));
+    if (v.dial?.target === null) act("dial", String(Math.floor(Math.random() * 101)));
+    if (v.draw) for (let k = 0; k < 6; k++) ws.send(JSON.stringify({ t: "ink", ink: { op: "line", c: k, w: k % 2, p: Array.from({ length: 60 }, (_, j) => Math.round(500 + (120 + k * 55) * (j % 2 ? Math.sin(j / 9) : Math.cos((j + 1) / 9)))) } }));
+    const cards = v.cards?.filter((c) => c.enabled) ?? [];
+    const buttons = v.buttons.filter((b) => b.enabled && b.id !== "stop" && !b.pressed);
+    if (cards.length) act(`c${any(cards).id}`);
+    else if (buttons.length) act(any(buttons).id);
+    if (v.input?.id === "guess") timer = setTimeout(play, 2500);
+  };
   ws.on("open", () => setTimeout(() => ws.send(JSON.stringify({ t: "join", pin, name: NAMES[i] })), i * 60));
   ws.on("message", (raw) => {
     const m = JSON.parse(String(raw));
     if (m.t === "error") console.log(NAMES[i], m.code);
-    if (m.t === "phone" && m.view.buttons.some((b: { id: string }) => b.id === "roll")) {
-      setTimeout(() => ws.send(JSON.stringify({ t: "act", id: "roll" })), 250);
-    }
+    if (m.t !== "phone") return;
+    const fresh = !view || view.step !== m.view.step || view.buttons.length !== m.view.buttons.length || view.tone !== m.view.tone;
+    view = m.view as PhoneView;
+    if (!fresh) return;
+    clearTimeout(timer);
+    timer = setTimeout(play, 900 + Math.random() * 1200);
   });
 }

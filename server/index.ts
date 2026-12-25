@@ -5,6 +5,7 @@ import { createServer as createNetServer } from "node:net";
 import next from "next";
 import QRCode from "qrcode";
 import { WebSocket, WebSocketServer } from "ws";
+import { readInk } from "./ink.ts";
 import { lanAddress } from "./net.ts";
 import type { ClientMessage, ServerMessage } from "./protocol.ts";
 import { Room } from "./room.ts";
@@ -74,6 +75,7 @@ function createRoom(): Open | null {
     room: new Room(pin, undefined, dice()), tvs: new Set(), phones: new Map(), photos: new Set(), lastUsed: Date.now(),
   };
   open.room.onChange = () => broadcast(open);
+  open.room.onInk = (ink) => { for (const tv of open.tvs) send(tv, { t: "ink", ink }); };
   rooms.set(pin, open);
   return open;
 }
@@ -94,7 +96,13 @@ function parse(data: unknown): ClientMessage | null {
     if (m.t === "tv") return m as ClientMessage;
     if (m.t === "join" && str("pin") && str("name")) return m as ClientMessage;
     if (m.t === "rejoin" && str("pin") && str("token")) return m as ClientMessage;
-    if (m.t === "act" && str("id")) return m as ClientMessage;
+    if (m.t === "act" && str("id")) {
+      return { t: "act", id: String(m.id), value: str("value") ? String(m.value) : "", ...(typeof m.step === "number" ? { step: m.step } : {}) };
+    }
+    if (m.t === "ink") {
+      const ink = readInk(m.ink);
+      return ink && { t: "ink", ink };
+    }
   } catch {}
   return null;
 }
@@ -120,13 +128,19 @@ function onSocket(ws: WebSocket) {
     if (old && old !== ws) old.close(4000, "replaced");
     send(ws, { t: "joined", token: player.token });
     broadcast(room);
+    // Someone who reloads while drawing gets their picture back.
+    if (room.room.isDrawing(seat)) send(ws, { t: "ink", ink: { op: "all", lines: room.room.lines } });
   };
 
   ws.on("message", (data) => {
     const msg = parse(data);
     if (!msg) return;
     if (msg.t === "act") {
-      if (open && seat !== null) open.room.act(seat, msg.id);
+      if (open && seat !== null) open.room.act(seat, msg.id, msg.value, msg.step);
+      return;
+    }
+    if (msg.t === "ink") {
+      if (open && seat !== null) open.room.ink(seat, msg.ink);
       return;
     }
     if (open) return; // Each connection is one screen in one room.
@@ -143,6 +157,7 @@ function onSocket(ws: WebSocket) {
         joinUrl: `${base}/?pin=${room.room.pin}`, address: base.replace(/^https?:\/\//, ""),
       });
       send(ws, { t: "tv", view: room.room.tvView() });
+      send(ws, { t: "ink", ink: { op: "all", lines: room.room.lines } });
       return;
     }
 

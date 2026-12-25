@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addInk, readInk, type Line } from "../server/ink.ts";
+import { FACTS } from "../server/data/bluff.ts";
+import { CATEGORIES } from "../server/data/imposter.ts";
+import { SONGS } from "../server/data/songs.ts";
+import { QUESTIONS } from "../server/data/trivia.ts";
+import { bluff } from "../server/games/bluff.ts";
+import { draw } from "../server/games/draw.ts";
+import { esmFamil, same } from "../server/games/esmfamil.ts";
+import { hokm, playable, winnerOf } from "../server/games/hokm.ts";
+import { imposter } from "../server/games/imposter.ts";
+import { choices, ludo, type LudoState } from "../server/games/ludo.ts";
+import { mafia } from "../server/games/mafia.ts";
+import { meter } from "../server/games/meter.ts";
+import { sameWord } from "../server/games/party.ts";
+import { property, rentOf, START_CASH, type PropertyState } from "../server/games/property.ts";
+import { trivia } from "../server/games/quiz.ts";
+
+const rng = Math.random;
+const setup = (mode?: string) => ({ rng, seen: new Set<string>(), ...(mode ? { mode } : {}) });
+const die = (n: number) => () => (n - 0.5) / 6;
+const dice = (...n: number[]) => () => ((n.shift() ?? 1) - 0.5) / 6;
+const name = (s: number) => `P${s}`;
+
+test("ludo: a six brings a piece out and gives another go", () => {
+  const s = ludo.create([0, 1], setup("full")) as LudoState;
+  assert.equal(ludo.act(s, 0, "roll", die(3), "")!.turn, 1);
+  const out = ludo.act(s, 0, "roll", die(6), "")!;
+  assert.deepEqual(out.pieces[0], [1, 0, 0, 0]);
+  assert.equal(out.turn, 0);
+});
+
+test("ludo: landing on someone sends them back, except on a safe square", () => {
+  // Corners 3 and 1 are half a lap apart, so step 27 of one is step 1 of the other.
+  const s = { ...(ludo.create([0, 1], setup()) as LudoState), pieces: { 0: [27, 57], 1: [4, 57] } };
+  const hit = ludo.act(s, 0, "roll", die(3), "")!;
+  assert.deepEqual([hit.pieces[0]![0], hit.pieces[1]![0]], [30, 0]);
+  assert.equal(hit.turn, 0);
+  const safe = ludo.act({ ...s, pieces: { 0: [32, 57], 1: [9, 57] } }, 0, "roll", die(3), "")!;
+  assert.deepEqual([safe.pieces[0]![0], safe.pieces[1]![0]], [35, 9]);
+});
+
+test("ludo: home needs the exact number and three sixes lose the go", () => {
+  const s = { ...(ludo.create([0, 1], setup()) as LudoState), pieces: { 0: [55, 57], 1: [1, 0] } };
+  assert.deepEqual(choices(s, 0, 3), []);
+  assert.equal(ludo.act(s, 0, "roll", die(2), "")!.winner, 0);
+  const third = ludo.act({ ...s, sixes: 2 }, 0, "roll", die(6), "")!;
+  assert.equal(third.last!.why, "three-sixes");
+  assert.equal(third.turn, 1);
+});
+
+test("rent day: buy, charge rent, and a pair doubles it", () => {
+  let s = property.create([0, 1], setup()) as PropertyState;
+  s = property.act(s, 0, "roll", dice(1, 1), "")!;
+  assert.equal(s.step, "buy");
+  s = property.act(s, 0, "yes", rng, "")!;
+  assert.equal(s.cash[0], START_CASH - 60);
+  s = property.act(s, 1, "roll", dice(1, 1), "")!;
+  assert.deepEqual([s.cash[0], s.cash[1]], [START_CASH - 60 + 10, START_CASH - 10]);
+  const pair = { ...s, deeds: { 1: { owner: 0, level: 0 }, 2: { owner: 0, level: 0 } } };
+  assert.equal(rentOf(pair, 2), 20);
+});
+
+test("rent day: money only moves between players when rent is paid, and debt sells streets then knocks you out", () => {
+  const s = property.create([0, 1, 2], setup()) as PropertyState;
+  const rich = { ...s, cash: { 0: 10, 1: 1000, 2: 1000 }, pos: { 0: 16, 1: 0, 2: 0 }, deeds: { 23: { owner: 1, level: 3 }, 1: { owner: 0, level: 0 } } };
+  const broke = property.act(rich, 0, "roll", dice(3, 4), "")!;
+  assert.deepEqual(broke.out, [0]);
+  assert.deepEqual(broke.last!.sold, [1]);
+  assert.equal(broke.cash[1], 1040);
+  assert.equal(broke.turn, 1);
+  assert.equal(property.ranking(broke).at(-1)!.seat, 0);
+});
+
+test("hokm: follow suit, trumps beat, highest wins", () => {
+  assert.deepEqual(playable(["S5", "H9"], [{ card: "S2" }]), ["S5"]);
+  assert.deepEqual(playable(["H9", "D3"], [{ card: "S2" }]), ["H9", "D3"]);
+  assert.equal(winnerOf([{ card: "S10" }, { card: "S14" }, { card: "H2" }, { card: "D14" }], "H"), 2);
+  assert.equal(winnerOf([{ card: "S10" }, { card: "S14" }, { card: "D2" }, { card: "D14" }], "H"), 1);
+});
+
+test("hokm: everyone gets 13 different cards", () => {
+  const s = hokm.create([0, 1, 2, 3], setup());
+  const all = Object.values(s.hands as Record<number, string[]>).flat();
+  assert.equal(new Set(all).size, 52);
+});
+
+test("esm famil: the same word typed two ways counts as the same", () => {
+  assert.equal(same("علي"), same("علی"));
+  assert.equal(same("آبادان"), same("ابادان"));
+  assert.equal(same("New York"), same("newyork"));
+});
+
+test("esm famil: 10 each, 5 when shared, 20 when nobody else has one, 0 for the wrong letter", () => {
+  let s = { ...esmFamil.create([0, 1, 2], setup("english")), letters: ["B", "C", "D"] };
+  const put = (seat: number, key: string, text: string) => { s = esmFamil.act(s, seat, `f:${key}`, rng, text)!; };
+  put(0, "city", "Berlin"); put(1, "city", "berlin"); put(2, "city", "Boston");
+  put(0, "food", "Bread"); put(1, "food", "Apple");
+  assert.equal(esmFamil.act(s, 0, "stop", rng, ""), null);
+  while (s.step !== "tally") s = esmFamil.expire(s, rng);
+  assert.deepEqual(s.gain, { 0: 25, 1: 5, 2: 10 });
+});
+
+test("esm famil: more than half the others can throw an answer out", () => {
+  let s = { ...esmFamil.create([0, 1, 2], setup("english")), letters: ["B", "C", "D"] };
+  s = esmFamil.act(s, 0, "f:city", rng, "Bzzz")!;
+  s = esmFamil.expire(s, rng);
+  s = esmFamil.act(s, 1, "x0", rng, "")!;
+  assert.equal(esmFamil.act(s, 0, "x0", rng, ""), null);
+  s = esmFamil.act(s, 2, "x0", rng, "")!;
+  while (s.step !== "tally") s = esmFamil.expire(s, rng);
+  assert.equal(s.gain[0], 0);
+});
+
+test("mafia: the doctor saves, the town wins when the mafia are voted out", () => {
+  let s = mafia.create([0, 1, 2, 3, 4], setup());
+  s = { ...s, role: { 0: "mafia", 1: "doctor", 2: "detective", 3: "citizen", 4: "citizen" }, step: "night", day: 1 };
+  for (const [seat, pick] of [[0, 3], [1, 3], [2, 0], [3, 0], [4, 0]]) s = mafia.act(s, seat!, `p${pick}`, rng, "")!;
+  assert.deepEqual([s.step, s.saved, s.dead.length], ["dawn", true, 0]);
+  s = mafia.expire(s, rng);
+  assert.match(mafia.view(s, 2, name).card!.text, /P0 is Mafia/);
+  s = mafia.expire(s, rng);
+  for (const seat of [1, 2, 3, 4]) s = mafia.act(s, seat, "p0", rng, "")!;
+  s = mafia.act(s, 0, "skip", rng, "")!;
+  assert.deepEqual(s.dead, [0]);
+  s = mafia.expire(s, rng);
+  assert.equal(s.won, "town");
+  assert.equal(mafia.ranking(s).at(-1)!.place, 5);
+});
+
+test("secrets never reach the TV or the wrong phone", () => {
+  const seats = [0, 1, 2, 3, 4];
+  const tv = (x: unknown) => JSON.stringify(x);
+  for (let i = 0; i < 50; i++) {
+    const m = mafia.create(seats, setup());
+    assert.doesNotMatch(tv(mafia.tv(m)), /doctor|detective|citizen|"mafia":"|:"mafia"/);
+    for (const x of seats) if (m.role[x] !== "mafia") assert.doesNotMatch(tv(mafia.view(m, x, name)), /Mafia"/);
+
+    const p = imposter.create(seats, setup());
+    const { word } = p.topics[0]!;
+    assert.ok(!tv(imposter.tv(p)).includes(`"${word}"`));
+    assert.equal((imposter.tv(p) as { imposter: unknown }).imposter, null);
+    assert.ok(!tv(imposter.view(p, p.imposter, name)).includes(word));
+
+    let d = draw.create(seats, setup());
+    d = draw.act(d, d.order[0]!, "w1", rng, "")!;
+    for (const x of seats.slice(1)) assert.ok(!tv(draw.view(d, x, name)).includes(d.word));
+    assert.equal((draw.tv(d) as { word: unknown }).word, null);
+
+    const t = trivia.create(seats, setup());
+    assert.equal((trivia.tv(t) as { right: unknown }).right, null);
+    const g = meter.create(seats, setup());
+    assert.equal((meter.tv(g) as { target: unknown }).target, null);
+    assert.equal(meter.view(g, seats[1]!, name).dial, undefined);
+    assert.ok(!("hands" in (hokm.tv(hokm.create([0, 1, 2, 3], setup())) as object)));
+
+    let b = bluff.create(seats, setup());
+    for (const x of seats) b = bluff.act(b, x, "lie", rng, `lie ${x}`)!;
+    const shown = bluff.tv(b) as { step: string; options: { by: number[]; real: boolean }[] };
+    assert.equal(shown.step, "vote");
+    assert.ok(shown.options.every((o) => !o.real && !o.by.length));
+  }
+});
+
+test("guesses forgive a typo but not a different word", () => {
+  for (const [a, b] of [["Snowman", "snowmen"], ["the lighthouse", "Light house"], ["volcanos", "volcano"], ["umbrela", "umbrella"], ["guitra", "guitar"]]) assert.ok(sameWord(a!, b!), `${a} ${b}`);
+  for (const [a, b] of [["cat", "car"], ["snow", "snowman"], ["", "cat"], ["shark", "sheep"]]) assert.ok(!sameWord(a!, b!), `${a} ${b}`);
+});
+
+test("drawing: only sensible strokes get through", () => {
+  assert.equal(readInk({ op: "line", c: 0, w: 9, p: [1, 2] }), null);
+  assert.equal(readInk({ op: "more", p: [1, 2000] }), null);
+  assert.equal(readInk({ op: "all", lines: [] }), null);
+  const lines: Line[] = [];
+  assert.equal(addInk(lines, { op: "more", p: [1, 2] }), false);
+  addInk(lines, readInk({ op: "line", c: 1, w: 0, p: [1, 2] })!);
+  addInk(lines, { op: "more", p: [3, 4] });
+  assert.deepEqual(lines, [{ c: 1, w: 0, p: [1, 2, 3, 4] }]);
+});
+
+test("the questions are sound", () => {
+  for (const [q, ...a] of QUESTIONS) assert.equal(new Set(a).size, 4, q);
+  assert.equal(new Set(QUESTIONS.map((q) => q[0])).size, QUESTIONS.length);
+  for (const f of FACTS) { assert.ok(f[0].includes("____"), f[0]); assert.equal(f.length, 5, f[0]); }
+  for (const c of CATEGORIES) assert.equal(new Set(c.words).size, 12, c.name);
+  assert.equal(new Set(SONGS.map((s) => `${s.title}${s.artist}`)).size, SONGS.length);
+});

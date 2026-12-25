@@ -1,0 +1,16 @@
+export const CATEGORIES: { name: string; words: string[] }[] = [
+  { name: "Drinks", words: ["Vodka", "Red wine", "Tequila", "Gin and tonic", "Beer", "Espresso martini", "Champagne", "Whisky", "Mojito", "Baileys", "Doogh", "Cider"] },
+  { name: "Persian food", words: ["Ghormeh sabzi", "Tahdig", "Fesenjan", "Joojeh kabab", "Koobideh", "Kashk-e bademjan", "Ash reshteh", "Dizi", "Zereshk polo", "Gheymeh", "Mirza ghasemi", "Faloodeh"] },
+  { name: "Places to go on a date", words: ["Cinema", "Rooftop bar", "Museum", "Bowling alley", "Beach", "Ice rink", "Fancy restaurant", "Coffee shop", "Karaoke bar", "Theme park", "Aquarium", "Comedy club"] },
+  { name: "Things in a bedroom", words: ["Pillow", "Mirror", "Wardrobe", "Alarm clock", "Curtains", "Candle", "Laundry basket", "Duvet", "Phone charger", "Slippers", "Dressing gown", "Lamp"] },
+  { name: "Jobs", words: ["Surgeon", "Pilot", "Chef", "Estate agent", "Bouncer", "Police officer", "Hairdresser", "Taxi driver", "Lawyer", "Personal trainer", "Wedding planner", "Dentist"] },
+  { name: "Countries", words: ["Iran", "Turkey", "Italy", "Japan", "Brazil", "Egypt", "Australia", "Spain", "Greece", "Thailand", "Mexico", "Norway"] },
+  { name: "Films", words: ["Titanic", "The Godfather", "Shrek", "Jaws", "The Matrix", "Home Alone", "Pretty Woman", "Gladiator", "Mamma Mia!", "The Hangover", "Love Actually", "Jurassic Park"] },
+  { name: "Famous people", words: ["Beyoncé", "Elon Musk", "David Beckham", "Googoosh", "Gordon Ramsay", "Taylor Swift", "Kim Kardashian", "Cristiano Ronaldo", "Oprah Winfrey", "Mr Bean", "Ali Daei", "Adele"] },
+  { name: "Ways to embarrass yourself", words: ["Tripping in public", "Calling your boss mum", "Sending the wrong photo", "Forgetting a name", "Farting in a lift", "Crying at work", "Waving at a stranger", "Splitting your trousers", "Being sick in a taxi", "Snoring on a plane", "Singing on mute", "Liking an old photo"] },
+  { name: "Christmas", words: ["Turkey", "Mistletoe", "Secret Santa", "Crackers", "Mulled wine", "Stockings", "Brussels sprouts", "Office party", "Reindeer", "Tinsel", "Ugly jumper", "Christmas pudding"] },
+  { name: "Things you regret buying", words: ["Gym membership", "Juicer", "Skinny jeans", "Exercise bike", "Timeshare", "Air fryer", "Drone", "Fake tan", "Bread maker", "White sofa", "Crypto", "Hair straighteners"] },
+  { name: "Sports", words: ["Wrestling", "Football", "Tennis", "Boxing", "Golf", "Swimming", "Skiing", "Darts", "Formula 1", "Gymnastics", "Weightlifting", "Volleyball"] },
+  { name: "Animals", words: ["Cat", "Penguin", "Snake", "Camel", "Peacock", "Shark", "Donkey", "Parrot", "Hedgehog", "Lion", "Octopus", "Goat"] },
+  { name: "Things at a wedding", words: ["Cake", "Bouquet", "Best man", "First dance", "Drunk uncle", "Sofreh aghd", "Ring", "Free bar", "Veil", "DJ", "Speech", "Confetti"] },
+];

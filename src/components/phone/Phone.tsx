@@ -1,10 +1,10 @@
 "use client";
 import { Canvas } from "@react-three/fiber";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ErrorCode } from "../../../server/protocol.ts";
 import type { PhoneView } from "../../../server/room.ts";
-import { TURN_MS } from "../../../server/game.ts";
+import { addInk, type Ink, type Line } from "../../../server/ink.ts";
 import { TIMING } from "../../../server/games/snakes.ts";
 import { Avatar } from "@/components/Avatar";
 import { Name } from "@/components/Name";
@@ -13,9 +13,12 @@ import { Guard } from "@/components/three/Guard";
 import { uploadAvatar } from "@/lib/photo";
 import { hex } from "@/lib/players";
 import { useSocket } from "@/lib/useSocket";
+import { Boxes, Choices, Dial, Hand, Picker, SecretCard, TextBox } from "./Controls";
 import { Join } from "./Join";
+import { Pad } from "./Pad";
 import { PhotoButtons } from "./PhotoButtons";
 
+const FRONT: [number, number, number] = [0, 0, 1];
 type Seat = { pin: string; token: string };
 const SAVED = "telly-seat";
 
@@ -44,6 +47,9 @@ export default function Phone() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<{ pin: string; photo: Blob | null } | null>(null);
 
+  const lines = useRef<Line[]>([]);
+  const [inkN, setInkN] = useState(0);
+
   const forget = () => {
     localStorage.removeItem(SAVED);
     setSeat(null);
@@ -66,6 +72,9 @@ export default function Phone() {
       } else if (m.t === "phone") {
         if (m.view.tone === "you" && view?.tone !== "you") navigator.vibrate?.([90, 60, 90]);
         setView(m.view);
+      } else if (m.t === "ink") {
+        addInk(lines.current, m.ink);
+        setInkN((n) => n + 1);
       } else if (m.t === "error") {
         setPending(null);
         setError(ERRORS[m.code]);
@@ -73,6 +82,8 @@ export default function Phone() {
       }
     },
   );
+
+  const sendInk = useCallback((ink: Ink) => send({ t: "ink", ink }), [send]);
 
   let screen;
   if (replaced) {
@@ -101,8 +112,9 @@ export default function Phone() {
     screen = (
       <Controller
         view={view} error={error}
-        act={(id) => {
-          send({ t: "act", id });
+        pad={<Pad key={`${view.step}-${inkN}`} lines={lines} send={sendInk} />}
+        act={(id, value) => {
+          send({ t: "act", id, step: view.step, ...(value === undefined ? {} : { value }) });
           if (id === "leave") forget();
         }}
         setPhoto={async (photo) => {
@@ -132,12 +144,13 @@ export default function Phone() {
 type ControllerProps = {
   view: PhoneView;
   error: string | null;
-  act: (id: string) => void;
+  pad: React.ReactNode;
+  act: (id: string, value?: string) => void;
   setPhoto: (photo: Blob) => void;
   photoFailed: (message: string) => void;
 };
 
-function Controller({ view, error, act, setPhoto, photoFailed }: ControllerProps) {
+function Controller({ view, error, pad, act, setPhoto, photoFailed }: ControllerProps) {
   const still = useReducedMotion() ?? false;
   const mine = view.tone === "you";
   const roll = view.buttons.find((b) => b.id === "roll");
@@ -153,7 +166,12 @@ function Controller({ view, error, act, setPhoto, photoFailed }: ControllerProps
     return () => clearTimeout(t);
   }, [n, seen]);
   const tumbling = n !== seen;
-  const showDie = view.phase === "playing" && (mine || view.dice !== undefined);
+  const values = view.dice?.values ?? [6];
+  const showDie = view.phase === "playing" && (roll !== undefined || (view.dice !== undefined && !view.buttons.length));
+  const choices = view.buttons.filter((b) => b.kind === "choice");
+  const actions = view.buttons.filter((b) => b.kind !== "choice");
+  const typing = view.input !== undefined || view.form !== undefined;
+  const small = typing || view.draw || view.cards || view.picker || choices.length > 4;
 
   return (
     <main
@@ -163,43 +181,56 @@ function Controller({ view, error, act, setPhoto, photoFailed }: ControllerProps
       <header className="flex items-center gap-3">
         <Avatar {...view} size="3rem" />
         <p className="min-w-0 flex-1 truncate text-lg font-bold"><Name>{view.name}</Name></p>
-        <button
-          className="min-h-11 rounded-full px-4 font-bold underline underline-offset-4"
-          onClick={() => { if (confirm("Leave this game?")) act("leave"); }}
-        >
+        {view.isHost && view.phase === "playing" && (
+          <button className="min-h-11 rounded-full px-2 font-bold underline underline-offset-4" onClick={() => { if (confirm("Stop this game for everyone?")) act("lobby"); }}>
+            End game
+          </button>
+        )}
+        <button className="min-h-11 rounded-full px-2 font-bold underline underline-offset-4" onClick={() => { if (confirm("Leave the room?")) act("leave"); }}>
           Leave
         </button>
       </header>
 
-      <div className="mt-6 text-center" aria-live="polite">
+      <div className={`${small ? "mt-3" : "mt-6"} text-center`} aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
           <motion.h1
-            key={view.headline} className="display text-balance break-words text-[clamp(2.4rem,12vw,3.6rem)]"
+            key={view.headline} className={`display text-balance break-words ${small ? "text-[clamp(1.9rem,9vw,2.6rem)]" : "text-[clamp(2.4rem,12vw,3.6rem)]"}`}
             initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }}
           >
-            {view.headline}
+            <bdi>{view.headline}</bdi>
           </motion.h1>
         </AnimatePresence>
-        <p className="mt-3 min-h-7 text-lg font-medium">{view.detail}</p>
+        {(view.detail || !small) && <p className="mt-2 min-h-7 text-lg font-medium leading-snug"><bdi>{view.detail}</bdi></p>}
       </div>
 
-      <div className="relative min-h-0 flex-1">
+      {view.stepMs > 0 && view.msLeft !== null && (
+        <div className="mt-3 h-2 shrink-0 overflow-hidden rounded-full bg-ink/25" aria-hidden>
+          <div
+            key={`${view.step}-${mine}`} className="countdown h-full rounded-full bg-ink"
+            style={{ animationDuration: `${view.stepMs}ms`, animationDelay: `${view.msLeft - view.stepMs}ms` }}
+          />
+        </div>
+      )}
+
+      <div className={`relative my-3 min-h-0 flex-1 ${small && !view.draw ? "overflow-y-auto overscroll-contain px-1 pt-1" : ""}`}>
         {showDie && (
           <Guard>
             <div className="absolute inset-0" aria-hidden onClick={() => roll && act("roll")}>
               <Canvas flat dpr={[1, 2]} camera={{ fov: 32, position: [0, 0, 7] }} gl={{ alpha: true }}>
                 <hemisphereLight args={["#ffffff", "#c9b8e8", 2.4]} />
                 <directionalLight position={[-3, 5, 6]} intensity={1.5} />
-                <Die
-                  value={view.dice?.value ?? 6} size={1.75} facing={[0, 0, 1]} still={still}
-                  mode={tumbling ? "tumble" : mine ? "idle" : "show"}
-                />
+                {values.map((value, i) => (
+                  <group key={i} position-x={values.length > 1 ? i * 1.75 - 0.88 : 0}>
+                    <Die value={value} size={values.length > 1 ? 1.25 : 1.75} facing={FRONT} still={still} mode={tumbling ? "tumble" : roll ? "idle" : "show"} />
+                  </group>
+                ))}
               </Canvas>
             </div>
           </Guard>
         )}
+        {view.picker && <Picker picker={view.picker} act={act} />}
         {view.phase === "lobby" && (
-          <div className="flex h-full flex-col items-center justify-center gap-5">
+          <div className={`flex flex-col items-center justify-center gap-5 ${view.picker ? "py-4" : "h-full"}`}>
             <Avatar {...view} size="min(9.5rem, 24dvh)" />
             <PhotoButtons onPhoto={setPhoto} onError={photoFailed} />
           </div>
@@ -212,27 +243,28 @@ function Controller({ view, error, act, setPhoto, photoFailed }: ControllerProps
             <Avatar {...view} size="min(14rem, 34dvh)" />
           </motion.div>
         )}
+        {view.card && <SecretCard key={view.step} {...view.card} />}
+        {view.cards && <Hand cards={view.cards} act={act} />}
+        {view.input && <TextBox key={view.step} input={view.input} act={act} />}
+        {view.form && <Boxes key={view.form.letter} form={view.form} act={act} />}
+        {view.dial && <Dial key={view.step} dial={view.dial} act={act} />}
+        {view.draw && pad}
+        {choices.length > 0 && (
+          <div className={view.cards ? "mt-6" : choices.length <= 6 ? "grid min-h-full content-center" : ""}><Choices buttons={choices} faces={view.faces} act={act} /></div>
+        )}
       </div>
 
       {error && <p role="alert" className="mb-3 rounded-2xl bg-ink px-4 py-3 text-center font-bold text-paper">{error}</p>}
-      {mine && view.msLeft !== null && (
-        <div className="mb-4 h-2 overflow-hidden rounded-full bg-ink/25" aria-hidden>
-          <div
-            key={view.msLeft} className="countdown h-full rounded-full bg-ink"
-            style={{ animationDuration: `${TURN_MS}ms`, animationDelay: `${view.msLeft - TURN_MS}ms` }}
-          />
-        </div>
-      )}
-      <div className="flex flex-col gap-4 pb-1.5">
-        {view.buttons.map((b) => (
+      <div className="flex flex-col gap-4 pb-1.5 empty:hidden">
+        {actions.map((b) => (
           <div key={b.id}>
+            {b.note && <p className="mb-2 text-center font-medium">{b.note}</p>}
             <button
-              className={`press w-full px-5 ${b.kind === "primary" ? "min-h-[4.5rem] text-2xl" : "min-h-14 text-lg"} ${b.kind === "primary" ? (mine ? "bg-paper" : "bg-sun") : "bg-paper"}`}
+              className={`press w-full px-5 ${b.kind === "primary" ? `${typing ? "min-h-14" : "min-h-[4.5rem]"} text-2xl` : "min-h-14 text-lg"} ${b.kind === "primary" ? (mine ? "bg-paper" : "bg-sun") : "bg-paper"}`}
               disabled={!b.enabled || tumbling} onClick={() => act(b.id)}
             >
               {b.label}
             </button>
-            {b.note && <p className="mt-3 text-center font-medium">{b.note}</p>}
           </div>
         ))}
       </div>
