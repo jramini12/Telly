@@ -110,6 +110,30 @@ test("esm famil: 10 each, 5 when shared, 20 when nobody else has one, 0 for the 
   assert.deepEqual(s.gain, { 0: 25, 1: 5, 2: 10 });
 });
 
+test("esm famil: stop says what is missing, then works", () => {
+  const words = { name: "Bahram", family: "بهرامی", city: "Bushehr", country: "برزیل", food: "Bastani", animal: "Asb" };
+  let s = { ...esmFamil.create([0, 1], setup("farsi")), letters: ["ب", "ش", "س"] };
+  const stop = () => esmFamil.view(s, 0, name).buttons[0]!;
+  assert.equal(stop().note, "Fill 7 more boxes to stop");
+  for (const [key, text] of Object.entries(words)) s = esmFamil.act(s, 0, `f:${key}`, rng, text)!;
+  assert.equal(stop().note, "حیوان must start with ب");
+  s = esmFamil.act(s, 0, "f:animal", rng, "babr")!;
+  assert.equal(stop().note, "Fill 1 more box to stop");
+  s = esmFamil.act(s, 0, "f:thing", rng, "بشقاب")!;
+  assert.deepEqual([stop().enabled, stop().note], [true, undefined]);
+  assert.equal(esmFamil.act(s, 0, "stop", rng, "")!.step, "hurry");
+});
+
+test("esm famil: every Persian letter can be typed in English letters", () => {
+  for (const [letter, word, not] of [["ش", "Shiraz", "Sari"], ["س", "Sari", "Shiraz"], ["خ", "Khorma", "Kerman"], ["ک", "Kerman", "Khorma"], ["ا", "Esfahan", "Tehran"]] as const) {
+    let s = { ...esmFamil.create([0, 1], setup("farsi")), letters: [letter, "ب", "پ"] };
+    s = esmFamil.act(s, 0, "f:city", rng, not)!;
+    assert.match(esmFamil.view(s, 0, name).buttons[0]!.note!, /must start with/);
+    s = esmFamil.act(s, 0, "f:city", rng, word)!;
+    assert.match(esmFamil.view(s, 0, name).buttons[0]!.note!, /Fill 6/);
+  }
+});
+
 test("esm famil: more than half the others can throw an answer out", () => {
   let s = { ...esmFamil.create([0, 1, 2], setup("english")), letters: ["B", "C", "D"] };
   s = esmFamil.act(s, 0, "f:city", rng, "Bzzz")!;

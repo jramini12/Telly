@@ -36,7 +36,12 @@ const fieldsOf = (lang: Lang): Field[] => (lang === "farsi" ? ENGLISH.map((f, i)
 /** Makes different ways of typing the same Persian or English word match. */
 export const same = (text: string) =>
   text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("ي", "ی").replaceAll("ك", "ک").replace(/[أإآٱ]/g, "ا").replace(/[^\p{L}\p{N}]/gu, "");
-const starts = (text: string, letter: string) => same(text).startsWith(same(letter));
+/** Persian words are often typed in English letters, so "Bahram" counts for ب. */
+const LATIN: Record<string, RegExp> = {
+  ا: /^[aeiou]/, ب: /^b/, پ: /^p/, ت: /^t/, ج: /^j/, چ: /^ch/, خ: /^kh/, د: /^d/, ر: /^r/, ز: /^z/, س: /^s(?!h)/, ش: /^sh/,
+  ف: /^f/, ک: /^(k(?!h)|c(?!h))/, گ: /^g/, ل: /^l/, م: /^m/, ن: /^n/, ه: /^h/,
+};
+const starts = (text: string, letter: string) => same(text).startsWith(same(letter)) || (LATIN[letter]?.test(same(text)) ?? false);
 
 /** Answers that start with the right letter, for one category. */
 function valid(s: State, key: string) {
@@ -67,6 +72,15 @@ function judgeFrom(s: State, k: number): State {
 }
 const waiting = (s: State) => (s.over || s.step === "tally" ? [] : s.step === "judge" ? s.seats.filter((x) => !s.ready.includes(x)) : s.seats.filter((x) => x !== s.stopper));
 const full = (s: State, seat: number) => ENGLISH.every((f) => starts(s.answers[seat]?.[f.key] ?? "", s.letters[s.i]!));
+/** Why someone can't say stop yet. */
+function missing(s: State, seat: number): string {
+  const letter = s.letters[s.i]!;
+  const text = (f: Field) => s.answers[seat]?.[f.key] ?? "";
+  const wrong = fieldsOf(s.lang).filter((f) => text(f) && !starts(text(f), letter));
+  if (wrong.length) return `${wrong.map((f) => f.label).join(", ")} must start with ${letter}`;
+  const empty = ENGLISH.filter((f) => !text(f)).length;
+  return empty === 1 ? "Fill 1 more box to stop" : `Fill ${empty} more boxes to stop`;
+}
 
 export const esmFamil: Game<State> = {
   id: "esmfamil",
@@ -153,7 +167,7 @@ export const esmFamil: Game<State> = {
     return {
       headline: s.letters[s.i]!, detail: s.step === "hurry" ? `${nameOf(s.stopper ?? -1)} is done. Hurry!` : "", tone: "you",
       form: { letter: s.letters[s.i]!, rtl: s.lang === "farsi", fields: fields.map((f) => ({ ...f, value: s.answers[seat]?.[f.key] ?? "" })) },
-      buttons: s.step === "write" ? [{ id: "stop", label: "Stop!", kind: "primary", enabled: full(s, seat) }] : [],
+      buttons: s.step === "write" ? [{ id: "stop", label: "Stop!", kind: "primary", enabled: full(s, seat), ...(full(s, seat) ? {} : { note: missing(s, seat) }) }] : [],
     };
   },
 };
