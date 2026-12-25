@@ -15,8 +15,9 @@ Two screens, one game. The TV is watched from a sofa three metres away. The phon
 
 ## Composition
 - **TV back:** violet to magenta ground, slow sunburst behind the board. **Middle:** the 3D board, always the largest thing. **Front:** a rail on the right with whose turn it is and everyone's place.
+- **Party games on the TV:** no rail. The question fills the top, everyone stands along the bottom on a column in their colour that rises with their score. At the end the columns become the podium.
 - **TV safe area:** nothing important within 4vmin of an edge (TVs crop).
-- **Phone:** one column, centred, one primary button in the bottom third where a thumb reaches. Nothing scrolls during play.
+- **Phone:** one column, centred, one primary button in the bottom third where a thumb reaches. Nothing scrolls during play. The host's game list is the only thing that scrolls.
 - Must hold at 375 px wide and 667 px tall with no scroll in play, and at 1920x1080 on the TV.
 
 ## Colour
@@ -59,7 +60,7 @@ White text sits on `night`, `plum` or `magenta` (4.5:1 or better). Text on `sun`
 Reduced motion: no camera drift, sunburst still, pieces glide without hopping, dice shows its result without tumbling, no confetti.
 
 ## Accessibility
-Landmarks, one `h1` per screen, visible focus ring, 44px targets (72px for the roll button), turn changes announced with `aria-live`, zoom never disabled.
+Landmarks, one `h1` per screen, visible focus ring (white on violet, `ink` on a player colour), 44px targets (72px for the roll button), turn changes announced with `aria-live`, zoom never disabled.
 
 ## Copy
 Plain and short. Say what to do: "Roll the dice", "Your turn". No em dashes, no hype.

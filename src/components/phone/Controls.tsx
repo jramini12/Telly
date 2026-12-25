@@ -43,7 +43,7 @@ export function Choices({ buttons, faces, act }: { buttons: Button[]; faces: Fac
         return (
           <button
             key={b.id} disabled={!b.enabled} aria-pressed={b.pressed} onClick={() => act(b.id)}
-            className={`press flex min-w-0 items-center gap-3 px-4 text-lg ${"min-h-[3.75rem]"} ${b.pressed ? "bg-ink !text-paper" : "bg-paper"} ${who ? "!pl-2 text-left" : "justify-center text-center"}`}
+            className={`press flex min-w-0 items-center gap-3 px-4 min-h-[3.75rem] text-lg ${b.pressed ? "bg-ink !text-paper" : "bg-paper"} ${who ? "!pl-2 text-left" : "justify-center text-center"}`}
           >
             {who && <Avatar {...who} size="2.75rem" />}
             {b.suit && <SuitMark suit={b.suit} />}

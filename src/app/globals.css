@@ -33,7 +33,7 @@ body {
 
 button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
-:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ring, var(--paper)); outline-offset: 3px; }
 
 .display { font-family: var(--font-display); font-weight: 900; font-style: italic; line-height: 1; }
 /* Persian and Arabic have no slanted style, so don't fake one. */

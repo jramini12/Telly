@@ -1,7 +1,7 @@
 "use client";
 import { Canvas } from "@react-three/fiber";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ErrorCode } from "../../../server/protocol.ts";
 import type { PhoneView } from "../../../server/room.ts";
 import { addInk, type Ink, type Line } from "../../../server/ink.ts";
@@ -176,7 +176,7 @@ function Controller({ view, error, pad, act, setPhoto, photoFailed }: Controller
   return (
     <main
       className="flex h-dvh flex-col overflow-hidden px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] transition-colors duration-300"
-      style={mine || view.tone === "win" ? { background: hex(view.colour), color: "var(--ink)" } : undefined}
+      style={mine || view.tone === "win" ? { background: hex(view.colour), color: "var(--ink)", "--ring": "var(--ink)" } as CSSProperties : undefined}
     >
       <header className="flex items-center gap-3">
         <Avatar {...view} size="3rem" />

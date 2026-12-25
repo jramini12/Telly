@@ -4,7 +4,7 @@
 
 ## What this is
 
-Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. First game: Snakes and Ladders, 2 to 10 players.
+Telly (working name): board and party games for one room. The TV shows the board, everyone's phone is their controller. Join by QR code or a 4-digit PIN, nothing to install. One website serves both screens. Fourteen games for adults, several of them Iranian. Each file in `server/games/` states its own player limits.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Telly (working name): board and party games for one room. The TV shows the board
 - `pnpm dev`: development, port 3000
 - `pnpm test`: rules and room tests
 - `pnpm typecheck`, `pnpm lint`
-- `node scripts/bots.ts <pin> <count> [host]`: fills a room with players that roll by themselves
+- `node scripts/bots.ts <pin> <count> [host]`: fills a room with players that play any game by themselves
 - `TELLY_DICE=1266124263 pnpm start`: fixes the first rolls. That sequence is a short two-player game with ladders, a snake and a win.
 
 ## Layout
@@ -22,16 +22,21 @@ Telly (working name): board and party games for one room. The TV shows the board
 | `server/games/` | One file per game. Pure rules: no timers, sockets or names. Shape in `server/game.ts` |
 | `server/room.ts` | Players, host, turns, time limits. Takes a clock and dice so tests can control both |
 | `server/index.ts` | Runs Next.js, the `/ws` socket, `/photo` and `/qr.svg` on one port |
-| `src/components/tv/` | TV screen. `src/components/three/` is the 3D |
-| `src/components/phone/` | Join screen and controller |
+| `server/data/` | Questions, prompts, words and songs |
+| `src/components/tv/Tv.tsx` | TV shell: lobby, board games, podium. `games/` has one file per board, `Party.tsx` has every party game |
+| `src/components/three/` | Shared 3D pieces |
+| `src/components/phone/` | Join screen, controller, and the drawing pad |
 
 ## Adding a game
 
-Write `server/games/<name>.ts` to the `Game` interface and add it to `GAMES` in `server/room.ts`. The phone draws whatever `view()` returns (headline, detail, buttons), so it usually needs no change. The TV needs a scene: `Tv.tsx` and `Scene.tsx` currently assume Snakes and Ladders.
+Write `server/games/<name>.ts` to the `Game` interface and add it to `GAMES` in `server/room.ts`. The phone draws whatever `view()` returns (headline, buttons, cards, dial, form, text box, drawing pad), so it usually needs no change. On the TV, a board game needs a scene and a rail in `BOARDS` in `Tv.tsx`; a party game needs a component in `CONTENT` in `Party.tsx`.
 
 ## Things to know
 
-- The server decides every roll. Phones only send a button id.
+- The server decides everything. Phones send a button id, sometimes some text, and the step they were looking at, so a late tap is ignored.
+- `tv()` must never return a secret (a role, a hand, the word). The whole room can see it. Secrets go in `view()`, which is per player.
+- Guess the Song plays Apple's 30-second previews from `server/data/songs.ts`, so it needs internet. `node scripts/songs.ts` rebuilds that list.
+- Never stop the server with `pkill`. Stop it by its process number.
 - `TIMING` in `snakes.ts` drives both the server's wait and the TV animation. Change it there only.
 - Rooms and photos live in memory. A restart ends every game. Don't deploy this to serverless functions: all players in a room must reach the same process.
 - At home the site is plain http, so phone features that need https don't work: camera streams, motion sensors, wake lock, clipboard. Photos use file inputs for that reason.
