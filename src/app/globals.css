@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
+/* Tokens are defined in DESIGN.md. The two must match. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --night: #2b0b70;
+  --plum: #5a1390;
+  --magenta: #a8328f;
+  --ink: #16062f;
+  --paper: #ffffff;
+  --sun: #ffc93c;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-night: var(--night);
+  --color-plum: var(--plum);
+  --color-magenta: var(--magenta);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-sun: var(--sun);
+  --font-sans: var(--font-figtree), var(--font-vazirmatn), sans-serif;
+  --font-display: var(--font-kanit), var(--font-vazirmatn), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+html, body { height: 100%; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: linear-gradient(var(--night), var(--plum) 45%, var(--magenta)) fixed;
+  background-color: var(--night);
+  color: var(--paper);
+  overscroll-behavior: none;
+}
+
+button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+
+.display { font-family: var(--font-display); font-weight: 900; font-style: italic; line-height: 1; }
+/* Persian and Arabic have no slanted style, so don't fake one. */
+.display:lang(fa), .display :lang(fa) { font-style: normal; }
+
+.card { border: 3px solid var(--ink); border-radius: 28px; box-shadow: 0 5px 0 var(--ink); }
+
+.press {
+  border: 3px solid var(--ink); border-radius: 999px; color: var(--ink); font-weight: 700;
+  box-shadow: 0 6px 0 var(--ink); transition: transform 90ms, box-shadow 90ms;
+}
+@media (hover: hover) { .press:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 7px 0 var(--ink); } }
+.press:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
+.press:disabled { background: #cbbfe0; cursor: not-allowed; }
+
+.rays {
+  background: repeating-conic-gradient(rgb(255 255 255 / 0.05) 0 9deg, transparent 9deg 18deg);
+  animation: turn 160s linear infinite;
+}
+@keyframes turn { to { transform: rotate(1turn); } }
+
+.countdown { transform-origin: left; animation: shrink linear forwards; }
+@keyframes shrink { to { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .rays { animation: none; }
+  .press { transition: none; }
 }
